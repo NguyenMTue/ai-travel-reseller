@@ -38,11 +38,31 @@ export const PERSONA_LABELS: Record<string, { label: string; description: string
     description: "Phong cách trung tính, phù hợp quảng bá diện rộng.",
     emoji: "✈️",
   },
+  auto_review_v2: {
+    label: "AI Auto Review",
+    description: "Video review 30-45s tự động khớp B-roll và kịch bản chuyển đổi.",
+    emoji: "🎬",
+  },
+  luxury_seeker: {
+    label: "Nghỉ dưỡng cao cấp (Luxury)",
+    description: "Tinh tế, đẳng cấp, nhấn mạnh dịch vụ 5 sao và đặc quyền VIP.",
+    emoji: "💎",
+  },
+  family_traveler: {
+    label: "Gia đình (Family)",
+    description: "Ấm cúng, an toàn, nhấn mạnh trải nghiệm tiện nghi phù hợp người già & trẻ nhỏ.",
+    emoji: "👨‍👩‍👧‍👦",
+  },
+  budget_backpacker: {
+    label: "Phượt thủ / Tiết kiệm",
+    description: "Trẻ trung, năng động, tập trung vào mẹo săn deal, tối ưu chi phí trải nghiệm.",
+    emoji: "🎒",
+  },
 };
 
 export function getPersonaInfo(personaKey?: string | null) {
   if (!personaKey) return PERSONA_LABELS.general;
-  const normalized = personaKey.replace(/-/g, "_");
+  const normalized = personaKey.trim().toLowerCase().replace(/[\s-]+/g, "_");
   return PERSONA_LABELS[normalized] || {
     label: personaKey,
     description: "Phong cách du lịch chuyên biệt",

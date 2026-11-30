@@ -11,13 +11,26 @@ export const dynamic = "force-dynamic";
 
 export async function GET(request: Request) {
   try {
-    const access = await getAdminPortalAccess();
     const url = new URL(request.url);
     const statusParam = url.searchParams.get("status") || "all";
     const isPreview = url.searchParams.get("preview") === "true";
 
+    if (isPreview) {
+      const filtered =
+        statusParam === "all"
+          ? fixtureAdminPayouts
+          : fixtureAdminPayouts.filter((p) => p.status === statusParam);
+      return NextResponse.json({
+        success: true,
+        preview: true,
+        data: filtered,
+      });
+    }
+
+    const access = await getAdminPortalAccess();
+
     if (access.status !== "allowed") {
-      if (isPreview || process.env.NODE_ENV !== "production") {
+      if (process.env.NODE_ENV !== "production") {
         const filtered =
           statusParam === "all"
             ? fixtureAdminPayouts

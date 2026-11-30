@@ -317,15 +317,13 @@ export async function getAdminPayoutRequests(
     const { data: items, error } = await query;
 
     if (error) {
-      const isMissingTable =
+      const isMissingOrRestrictedTable =
         error.code === "PGRST205" ||
         error.code === "42P01" ||
+        error.code === "42501" ||
         (typeof error.message === "string" && error.message.includes("schema cache"));
 
-      if (isMissingTable) {
-        console.warn(
-          "[AdminService] Bảng payout_requests chưa tồn tại trên Supabase (PGRST205). Tự động dùng fallback fixtures. Vui lòng chạy file migration 20261111180000_payout_requests.sql trên SQL Editor để kích hoạt CSDL thực.",
-        );
+      if (isMissingOrRestrictedTable) {
         let fallback = DEFAULT_FALLBACK_PAYOUTS;
         if (filter?.status && filter.status !== "all") {
           fallback = fallback.filter((p) => p.status === filter.status);

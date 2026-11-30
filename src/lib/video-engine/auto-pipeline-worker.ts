@@ -1009,7 +1009,7 @@ export async function executeAutoVideoPipeline(
       .insert({
         campaign_id: effectiveInput.campaignId,
         product_id: effectiveInput.productId || null,
-        persona: "auto_review_v2",
+        persona: "local_guide",
         hook: script.hookText,
         script: JSON.stringify(script),
         caption: script.caption,

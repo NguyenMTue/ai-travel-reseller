@@ -36,14 +36,45 @@ export const confirmedContentPolicy: ContentPublicationPolicy = {
     "local-guide": "local-guide",
     family: "family",
     Family: "family",
+    "Family Traveler": "family",
+    "Family Guide": "family",
+    family_travel: "family",
     foodie: "foodie",
     Foodie: "foodie",
+    foodie_checkin: "foodie",
+    "Luxury Seeker": "foodie",
+    luxury_seeker: "foodie",
     budget_traveler: "budget-traveler",
     "budget-traveler": "budget-traveler",
     "Budget Traveler": "budget-traveler",
+    "Budget Backpacker": "budget-traveler",
+    budget_backpacker: "budget-traveler",
     general: "local-guide",
   },
 };
+
+export function isMerchantUploadedVideo(
+  videoUrl?: string | null,
+  script?: string | null,
+): boolean {
+  const url = (videoUrl || "").toLowerCase();
+  const scr = (script || "").toLowerCase();
+  return (
+    url.includes("merchant-upload") ||
+    url.includes("source=merchant") ||
+    scr.includes("video gốc doanh nghiệp") ||
+    scr.includes("[merchant_upload]")
+  );
+}
+
+export function getVideoSourceBadgeLabel(
+  videoUrl?: string | null,
+  script?: string | null,
+): "Video gốc Doanh nghiệp · AI Caption" | "Video AI Tổng hợp 9:16" {
+  return isMerchantUploadedVideo(videoUrl, script)
+    ? "Video gốc Doanh nghiệp · AI Caption"
+    : "Video AI Tổng hợp 9:16";
+}
 export function getConfirmedContentPolicy(): ContentPublicationPolicy { return confirmedContentPolicy; }
 
 export type ContentContext = { campaignId: string; resellerId: string };
