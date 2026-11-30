@@ -53,19 +53,25 @@ export async function proxy(request: NextRequest) {
   if (tenantSubdomain) {
     const { pathname } = request.nextUrl;
 
-    // Không rewrite các route API, file tĩnh hoặc trang đăng nhập hệ thống
+    // Không rewrite các route API, file tĩnh, hệ thống quản trị (merchant/reseller/admin/preview) hoặc trang đăng nhập
     if (
       !pathname.startsWith("/api") &&
       !pathname.startsWith("/_next") &&
       !pathname.startsWith("/storefront") &&
       !pathname.startsWith("/login") &&
-      !pathname.startsWith("/auth")
+      !pathname.startsWith("/register") &&
+      !pathname.startsWith("/auth") &&
+      !pathname.startsWith("/merchant") &&
+      !pathname.startsWith("/reseller") &&
+      !pathname.startsWith("/admin") &&
+      !pathname.startsWith("/preview") &&
+      !pathname.startsWith("/chat")
     ) {
       let targetSlug = "default";
       if (pathname !== "/" && pathname !== "") {
         // Hỗ trợ các mẫu URL: /tour/[slug], /pay/[slug], /p/[slug], hoặc /[slug]
-        targetSlug = pathname.replace(/^\/(?:tour|pay|p|product)?\/?/, "");
-        if (!targetSlug) targetSlug = "default";
+        targetSlug = pathname.replace(/^\/(?:tour|pay|p|product)?\/?/, "").replace(/\/+$/, "");
+        if (!targetSlug || targetSlug.includes("/")) targetSlug = "default";
       }
 
       const rewriteUrl = request.nextUrl.clone();

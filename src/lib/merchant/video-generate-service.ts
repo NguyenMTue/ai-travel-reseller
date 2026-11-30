@@ -15,6 +15,10 @@ import {
   type TourEndCardConfig,
 } from "../video-engine/ffmpeg-compositor.ts";
 import { buildChainedPromptPlan } from "../video-engine/chained-prompt-generator.ts";
+import {
+  normalizeVietnameseProductDiacritics,
+  resolveCampaignCtaKeyword,
+} from "../video-engine/ugc-script-generator.ts";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/src/lib/database.types";
 import {
@@ -155,14 +159,15 @@ export async function generateMerchantCampaignVideo(
     };
   }
 
-  // 3. Lấy tên Merchant
+  // 3. Lấy tên và số điện thoại Hotline chính thức của Merchant (Zero Hallucination)
   const { data: merchant } = await client
     .from("merchants")
-    .select("id, name")
+    .select("id, name, phone")
     .eq("id", merchantId)
     .maybeSingle();
 
   const merchantName = merchant?.name || "Đối tác du lịch";
+  const merchantPhone = (merchant as any)?.phone ? String((merchant as any).phone).trim() : null;
 
   // 4. Lấy danh sách Media References từ DB
   let mediaRows: any[] = [];
@@ -326,21 +331,28 @@ export async function generateMerchantCampaignVideo(
     (product.name + " " + ((campaign as any).target_location || "")).toLowerCase().includes("huyền không");
 
   // Nếu bộ ảnh chọn là Bà Nà Hills nhưng Product lại bị gán sang Ngũ Hành Sơn (do chọn nhầm campaign hoặc default),
-  // tự động chuẩn hóa metadata hiển thị sang đúng Vé Cáp Treo Sun World Ba Na Hills (950.000 VND)
-  let effectiveProductName = product.name;
-  let effectiveLocation = (campaign as any).target_location || "Đà Nẵng";
+  // tự động chuẩn hóa metadata hiển thị sang đúng Vé Cáp Treo Sun World Bà Nà Hills (950.000 VND)
+  let effectiveProductName = normalizeVietnameseProductDiacritics(product.name);
+  let effectiveLocation = normalizeVietnameseProductDiacritics((campaign as any).target_location || "Đà Nẵng");
   let effectiveSalePrice = Number(product.sale_price) || 0;
   let effectiveOriginalPrice = product.original_price ? Number(product.original_price) : null;
 
   if (isBaNaAssets && isNguHanhSonProduct) {
     console.log(
-      "[Video Service] Tự động chuẩn hóa metadata sang Sun World Ba Na Hills vì toàn bộ ảnh được chọn là Bà Nà Hills!"
+      "[Video Service] Tự động chuẩn hóa metadata sang Sun World Bà Nà Hills vì toàn bộ ảnh được chọn là Bà Nà Hills!"
     );
-    effectiveProductName = "Vé Cáp Treo Sun World Ba Na Hills";
+    effectiveProductName = "Vé Cáp Treo Sun World Bà Nà Hills";
     effectiveLocation = "Bà Nà Hills, Đà Nẵng";
     effectiveSalePrice = 950000;
     effectiveOriginalPrice = 1050000;
   }
+
+  const campaignCtaKeyword = resolveCampaignCtaKeyword({
+    ctaKeyword: (campaign as any).cta_keyword,
+    campaignName: campaign.name,
+    productName: effectiveProductName,
+    location: effectiveLocation,
+  });
 
   // 5. Chuẩn bị Input nạp vào Core AI Video Generation Engine
   const engineInput: VideoEngineInput = {
@@ -405,10 +417,11 @@ export async function generateMerchantCampaignVideo(
     const prePlan = buildChainedPromptPlan({
       productName: effectiveProductName,
       campaignName: campaign.name || effectiveProductName,
+      ctaKeyword: campaignCtaKeyword,
       location: effectiveLocation,
       salePrice: effectiveSalePrice,
       originalPrice: effectiveOriginalPrice,
-      officialCta: (campaign as any).official_cta || "Bình luận nhận ưu đãi vé chính hãng",
+      officialCta: (campaign as any).official_cta || `Comment ${campaignCtaKeyword} hoặc nhắn tin nhận ưu đãi vé chính hãng`,
       authenticTips: input.authentic_tips,
       mediaAssets: mediaAssets.slice(0, 6).map((a) => ({
         asset_id: a.asset_id,
@@ -462,10 +475,11 @@ export async function generateMerchantCampaignVideo(
       const promptPlan = buildChainedPromptPlan({
         productName: effectiveProductName,
         campaignName: campaign.name || effectiveProductName,
+        ctaKeyword: campaignCtaKeyword,
         location: effectiveLocation,
         salePrice: effectiveSalePrice,
         originalPrice: effectiveOriginalPrice,
-        officialCta: (campaign as any).official_cta || "Bình luận nhận ưu đãi vé chính hãng",
+        officialCta: (campaign as any).official_cta || `Comment ${campaignCtaKeyword} hoặc nhắn tin nhận ưu đãi vé chính hãng`,
         authenticTips: input.authentic_tips,
         mediaAssets: mediaAssets.slice(0, 6).map((a) => ({
           asset_id: a.asset_id,
@@ -493,7 +507,11 @@ export async function generateMerchantCampaignVideo(
         productName: effectiveProductName,
         location: effectiveLocation,
         salePrice: effectiveSalePrice,
-        originalPrice: effectiveOriginalPrice,
+        // Zero Hallucination: Chỉ truyền originalPrice nếu thực sự lớn hơn salePrice
+        originalPrice:
+          effectiveOriginalPrice && effectiveOriginalPrice > effectiveSalePrice
+            ? effectiveOriginalPrice
+            : null,
         highlights:
           input.authentic_tips && input.authentic_tips.length > 0
             ? input.authentic_tips
@@ -501,17 +519,17 @@ export async function generateMerchantCampaignVideo(
             ? [
                 "Vé tham quan thắng cảnh & thang máy khứ hồi",
                 "Chiêm bái Động Huyền Không & Chùa Linh Ứng",
-                "Hỗ trợ vào cổng ưu tiên, không chờ đợi",
               ]
             : [
-                "Vé tham quan & dịch vụ trọn gói chính hãng",
-                "Trải nghiệm điểm check-in biểu tượng đẹp nhất",
-                "Hỗ trợ vào cổng ưu tiên, không chờ đợi",
+                "Vé tham quan & trải nghiệm chính thức",
+                "Vé điện tử QR Code quét trực tiếp tại cổng",
               ],
         ctaText:
           (campaign as any).official_cta ||
-          "ĐẶT VÉ CHÍNH HÃNG - QUÉT MÃ VÀO CỔNG",
-        hotline: "1900 8888 (Tư vấn 24/7)",
+          `Comment ${campaignCtaKeyword} hoặc nhắn tin nhận link đặt vé & voucher`,
+        ctaKeyword: campaignCtaKeyword,
+        productCode: campaignCtaKeyword,
+        hotline: merchantPhone,
         merchantName,
         authenticTips: input.authentic_tips,
       };
@@ -543,7 +561,8 @@ export async function generateMerchantCampaignVideo(
               const segResult = await generateMuseVideoClip({
                 prompt: segment.musePrompt || segment.omniPrompt,
                 startImageBuffer: startBuf,
-                endImageBuffer: endBuf,
+                // Cấm tuyệt đối morphing biến dạng giữa 2 công trình kiến trúc khác nhau: giữ nguyên startBuf
+                endImageBuffer: startBuf,
                 durationSeconds: Math.max(5, Math.ceil(segDurWithCrossfadeBuffer)),
                 aspectRatio: "9:16",
                 includeAudioPrompt: false,

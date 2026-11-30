@@ -32,6 +32,23 @@ export function CampaignCreateScreen({ result, submitAction, preview = false }: 
         <Compass size={34} strokeWidth={1} aria-hidden="true" /><h2 id="campaign-guide-title">Một chiến dịch rõ ràng.<br /><em>Nhiều kết nối đúng.</em></h2>
         <ol><li>Chọn sản phẩm thuộc doanh nghiệp của bạn.</li><li>Mô tả đối tượng và địa điểm mục tiêu.</li><li>Kiểm tra hoa hồng, thời gian và kết quả lưu.</li></ol>
         <p>Chỉ thông báo đã lưu khi có xác nhận. Nội dung AI cần được kiểm tra ở bước tiếp theo.</p>
+        <div style={{ marginTop: "16px", paddingTop: "16px", borderTop: "1px solid var(--border)", display: "grid", gap: "8px", fontSize: "13px" }}>
+          <strong>🎬 Tạo & quản lý Video AI (9:16 UGC):</strong>
+          <p style={{ borderTop: "none", paddingTop: 0, margin: 0 }}>
+            Sau khi lưu chiến dịch, hệ thống tự động chọn ảnh và dựng video ngầm. Bạn cũng có thể tự chọn ảnh hoặc bấm sinh video trực tiếp tại:
+          </p>
+          <div style={{ display: "flex", flexDirection: "column", gap: "6px", marginTop: "4px" }}>
+            <Link href={preview ? "/preview/merchant/library" : "/merchant/library"} style={{ color: "var(--primary)", fontWeight: 600, textDecoration: "underline" }}>
+              → Thư viện Media &amp; Tạo Video AI ↗
+            </Link>
+            <Link href={preview ? "/preview/merchant/campaigns" : "/merchant/campaigns"} style={{ color: "var(--primary)", fontWeight: 600, textDecoration: "underline" }}>
+              → Danh sách chiến dịch (Tự sinh Video 45s) ↗
+            </Link>
+            <Link href={preview ? "/preview/merchant/contents" : "/merchant/contents"} style={{ color: "var(--primary)", fontWeight: 600, textDecoration: "underline" }}>
+              → Kiểm duyệt Nội dung &amp; Video AI ↗
+            </Link>
+          </div>
+        </div>
       </aside>
     </div>}
   </CampaignPageFrame>;

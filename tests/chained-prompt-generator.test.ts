@@ -215,14 +215,13 @@ test("Chained Prompt: Profile 30-45 giây (30_45s_campaign_deep_dive) làm rõ C
   assert.equal(plan.totalDurationSec, 36.0);
   assert.ok(plan.segmentsCount >= 4);
   assert.ok(plan.masterPrompt.includes("30-45s Deep-Dive Specialist"));
-  assert.ok(plan.audioSpec.fullVoiceoverScript.includes("Mùa Hè Săn Mây Bà Nà 2026"));
   assert.ok(plan.audioSpec.fullVoiceoverScript.includes("Bà Nà Hills"));
   assert.ok(plan.audioSpec.fullVoiceoverScript.includes("Cầu Vàng"));
   assert.ok(plan.audioSpec.fullVoiceoverScript.includes("950.000"));
-  assert.ok(plan.textOverlaySpec.act1Text?.includes("CHIẾN DỊCH"));
-  assert.ok(plan.textOverlaySpec.act2Text?.includes("ĐẶC SẮC"));
+  assert.ok(plan.textOverlaySpec.act1Text?.includes("ĐI BÀ NÀ"));
+  assert.ok(plan.textOverlaySpec.act2Text?.includes("CẦU VÀNG"));
   assert.ok(plan.textOverlaySpec.act3Text?.includes("950.000"));
-  assert.ok(plan.textOverlaySpec.act4Text?.includes("ĐẶT VÉ"));
+  assert.ok(plan.textOverlaySpec.act4Text?.includes("COMMENT"));
 });
 
 test("FFmpeg Compositor Quality Upgrades: Bold Font, Alpha Fade, Auto-Tempo & BGM Mix", async () => {

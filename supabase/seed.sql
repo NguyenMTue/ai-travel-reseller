@@ -11,6 +11,8 @@
 -- ------------------------------------------------------------------------------
 -- 1. CHÈN TÀI KHOẢN VÀO auth.users (Mật khẩu mặc định: password123)
 -- ------------------------------------------------------------------------------
+CREATE EXTENSION IF NOT EXISTS pgcrypto WITH SCHEMA extensions;
+SET search_path TO public, extensions;
 
 -- 1.1 Merchants (4 tài khoản đại diện các điểm du lịch lớn miền Trung)
 INSERT INTO auth.users (
@@ -210,8 +212,8 @@ VALUES
   (
     '33333333-3333-3333-3333-333333333333',
     '11111111-1111-1111-1111-111111111111',
-    'Vé Cáp Treo Sun World Ba Na Hills',
-    'Vé trọn gói cáp treo khứ hồi Sun World Ba Na Hills, tham quan Cầu Vàng, Làng Pháp và Quảng trường Nhật Thực.',
+    'Vé Cáp Treo Sun World Bà Nà Hills',
+    'Vé trọn gói cáp treo khứ hồi Sun World Bà Nà Hills, tham quan Cầu Vàng, Làng Pháp và Quảng trường Nhật Thực.',
     'Vé tham quan & Cáp treo',
     1250000,
     950000,
@@ -317,12 +319,12 @@ INSERT INTO public.campaigns (
   commission_rate, status
 )
 VALUES 
-  -- Campaign 1: Khám Phá Sun World Ba Na Hills 2026
+  -- Campaign 1: Khám Phá Sun World Bà Nà Hills 2026
   (
     '44444444-4444-4444-4444-444444444444',
     '11111111-1111-1111-1111-111111111111',
     '33333333-3333-3333-3333-333333333333',
-    'Chiến dịch Khám Phá Sun World Ba Na Hills 2026',
+    'Chiến dịch Khám Phá Sun World Bà Nà Hills 2026',
     now() - interval '10 days', now() + interval '80 days',
     'Gia đình có trẻ nhỏ, nhóm bạn trẻ, sinh viên thích check-in sống ảo',
     'Bà Nà Hills, Đà Nẵng',
@@ -539,7 +541,7 @@ VALUES
     '33333333-3333-3333-3333-333333333333',
     2500000, -- 2 vé x 1.250.000
     200000,  -- 200.000 VNĐ hoa hồng thực nhận
-    'completed',
+    'confirmed',
     'BK-BANA-20261001-01',
     now() - interval '8 days'
   ),
@@ -551,7 +553,7 @@ VALUES
     '33333333-3333-3333-3333-222222222222',
     2200000, -- 4 vé x 550.000
     253000,  -- 11.5% hoa hồng
-    'completed',
+    'confirmed',
     'BK-CLC-20261003-02',
     now() - interval '6 days'
   ),
@@ -563,7 +565,7 @@ VALUES
     '33333333-3333-3333-3333-111111111111',
     1530000, -- 3 vé x 510.000
     137700,  -- 9.0% hoa hồng
-    'completed',
+    'confirmed',
     'BK-VIN-20261005-03',
     now() - interval '4 days'
   ),
@@ -587,7 +589,7 @@ VALUES
     '33333333-3333-3333-3333-555555555555',
     1080000, -- 2 vé x 540.000
     97200,   -- 9.0% hoa hồng
-    'completed',
+    'confirmed',
     'BK-KYUC-20261007-05',
     now() - interval '2 days'
   )

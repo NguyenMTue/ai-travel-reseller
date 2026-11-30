@@ -6,6 +6,7 @@ import { createAdminClient } from "../supabase/admin.ts";
 import { generateMuseVideoClip, isMuse2ApiConfigured } from "../ai/muse-video.ts";
 import {
   buildAlphaFadeExpr,
+  buildSafeZoneDynamicSubtitleFilters,
   buildVoiceAndBgmAudioFilter,
   composeChainedOmniVideo,
   createSingleImageMotionClip,
@@ -18,6 +19,15 @@ import {
   trimVideoBuffer,
   type TourEndCardConfig,
 } from "./ffmpeg-compositor.ts";
+import {
+  buildSocialCommerceCta,
+  UGC_SCRIPT_GENERATOR_SYSTEM_PROMPT,
+  normalizeTextForTts,
+  normalizeVietnameseProductDiacritics,
+  resolveCampaignCtaKeyword,
+  stripBannedInternalJargon,
+} from "./ugc-script-generator.ts";
+import { sanitizeEndCardWithDatabaseTruth } from "./quality-control-validator.ts";
 
 export interface AutoReviewScene {
   sceneNumber: number;
@@ -37,6 +47,7 @@ export interface AutoReviewScript {
   scenes: AutoReviewScene[];
   hookText: string;
   ctaText: string;
+  ctaKeyword: string;
 }
 
 export interface AutoPipelineInput {
@@ -45,6 +56,7 @@ export interface AutoPipelineInput {
   productId?: string;
   tourName: string;
   campaignName?: string;
+  ctaKeyword?: string;
   location?: string;
   highlights?: string;
   targetAudience?: string;
@@ -183,9 +195,15 @@ function buildTimeRange(startSec: number, endSec: number): string {
 export async function generateAutoReviewScript(
   input: AutoPipelineInput
 ): Promise<AutoReviewScript> {
-  const tourName = input.tourName || "Tour Du Lịch Trải Nghiệm";
-  const campaignTitle = input.campaignName || tourName;
-  const location = input.location || "Đà Nẵng - Miền Trung";
+  const tourName = normalizeVietnameseProductDiacritics(input.tourName || "Tour Du Lịch Trải Nghiệm");
+  const campaignTitle = normalizeVietnameseProductDiacritics(input.campaignName || tourName);
+  const location = normalizeVietnameseProductDiacritics(input.location || "Đà Nẵng - Miền Trung");
+  const ctaKeyword = resolveCampaignCtaKeyword({
+    ctaKeyword: input.ctaKeyword,
+    campaignName: campaignTitle,
+    productName: tourName,
+    location,
+  });
   const highlights =
     input.highlights ||
     "Cảnh quan thiên nhiên tuyệt mỹ, tọa độ check-in biểu tượng, ẩm thực đặc sắc và dịch vụ trọn gói chính hãng";
@@ -277,15 +295,23 @@ Trả về JSON có: title, targetDurationSec (${targetDuration}), caption, scen
             });
 
             if (normalizedScenes.every((s) => s.voiceoverText.length > 10)) {
+              const syncedCta = buildSocialCommerceCta({
+                ctaKeyword,
+                productCode: ctaKeyword,
+                resellerCode: "VIP05",
+              });
+              normalizedScenes[3].voiceoverText = normalizeTextForTts(syncedCta.spokenCta);
+              normalizedScenes[3].overlayText = syncedCta.onScreenCta;
               return {
-                title: parsed.title || `Review Chiến Dịch: ${campaignTitle}`,
+                title: normalizeVietnameseProductDiacritics(parsed.title || `Review Chiến Dịch: ${campaignTitle}`),
                 targetDurationSec: targetDuration,
                 caption:
                   parsed.caption ||
                   `Khám phá trọn vẹn chiến dịch ${campaignTitle} - ${tourName} tại ${location}! Giá ưu đãi chỉ ${priceDisplay}, vé điện tử QR vào cổng tức thì. #TravelLink #${location.replace(/[\s-]/g, "")}`,
                 scenes: normalizedScenes,
                 hookText: normalizedScenes[0].overlayText,
-                ctaText: normalizedScenes[3].overlayText,
+                ctaText: syncedCta.onScreenCta,
+                ctaKeyword,
               };
             }
           }
@@ -296,26 +322,38 @@ Trả về JSON có: title, targetDurationSec (${targetDuration}), caption, scen
     }
   }
 
-  // Fallback kịch bản chuyên sâu theo từng địa danh & chiến dịch (30s - 45s+)
+  // Fallback kịch bản UGC + Social Commerce chuyên sâu theo từng địa danh (30s - 45s+)
+  // Tuyệt đối không dùng các từ nội bộ ("chiến dịch", "reseller", "hệ thống")
   const combinedLower = `${tourName} ${campaignTitle} ${location} ${highlights}`.toLowerCase();
   const customTip = input.customInstructions
-    ? ` Đặc biệt lưu ý: ${input.customInstructions.trim()}.`
-    : " Mẹo nhỏ là bạn nên đi sớm trước 8 giờ 30 sáng để tận hưởng trọn vẹn không gian thoáng đãng và chụp ảnh đẹp nhất.";
+    ? ` Lưu ý thực tế cho bạn: ${stripBannedInternalJargon(input.customInstructions.trim())}.`
+    : " Kinh nghiệm xương máu của mình là nên đi trước 8 giờ 30 sáng để không phải chờ đợi và chụp ảnh không dính đám đông.";
 
-  let scene1Voice = `Cùng khám phá chiến dịch ${campaignTitle} tại ${location}, hành trình du lịch đặc sắc mà bạn nhất định không thể bỏ lỡ!`;
-  let scene2Voice = `Đến với ${tourName}, bạn sẽ được chiêm ngưỡng ${highlights.toLowerCase()}, hòa mình vào không gian cảnh quan ngoạn mục, vô số tọa độ check-in biểu tượng cùng dịch vụ trải nghiệm và ẩm thực bản địa vô cùng ấn tượng.${customTip}`;
-  let scene3Voice = `Trong chiến dịch này, trọn gói vé ưu đãi chính hãng chỉ còn ${priceDisplay} so với giá gốc ${origDisplay}. Đặt vé online nhận ngay mã QR điện tử quét thẳng qua cổng tự động, không cần xếp hàng chờ đợi.`;
-  let scene4Voice = `Mọi trải nghiệm tuyệt vời đã sẵn sàng! Hãy bấm ngay vào liên kết bên dưới để đặt vé giữ chỗ và nhận thêm mã voucher ưu đãi độc quyền hôm nay nhé!`;
+  const ctaObj = buildSocialCommerceCta({
+    ctaKeyword,
+    productCode: ctaKeyword,
+    resellerCode: "VIP05",
+  });
+
+  const hasValidDiscount = Number(input.originalPrice) > priceNum;
+  const priceComparisonVoice = hasValidDiscount
+    ? `so với giá niêm yết ${origDisplay}`
+    : "được niêm yết minh bạch từ nhà cung cấp";
+
+  let scene1Voice = `Đừng vội đi ${location} nếu bạn chưa biết mẹo tiết kiệm hàng giờ chờ đợi khi trải nghiệm ${tourName}!`;
+  let scene2Voice = `Trực tiếp trải nghiệm tại đây mình mới thấy ${stripBannedInternalJargon(highlights.toLowerCase())}, góc nào lên hình cũng đẹp tự nhiên và dịch vụ ăn uống nghỉ ngơi rất chu đáo.${customTip}`;
+  let scene3Voice = `Đợt này giá vé công bố chính thức là ${priceDisplay} ${priceComparisonVoice}. Thích nhất là có mã QR điện tử trên điện thoại, tới nơi quét thẳng qua cổng tự động cực nhanh.`;
+  let scene4Voice = ctaObj.spokenCta;
 
   if (combinedLower.includes("bà nà") || combinedLower.includes("cầu vàng")) {
-    scene1Voice = `Khám phá trọn vẹn chiến dịch ${campaignTitle} tại đỉnh Bà Nà Hills Đà Nẵng, thiên đường nghỉ dưỡng và giải trí giữa biển mây!`;
-    scene2Voice = `Điểm đặc sắc làm nên tên tuổi Bà Nà Hills chính là tuyến cáp treo đạt 4 kỷ lục thế giới đưa bạn vượt qua rừng nguyên sinh, dạo bước trên tuyệt tác Cầu Vàng nâng đỡ bởi đôi bàn tay khổng lồ, khám phá Làng Pháp cổ kính và thưởng thức đại tiệc buffet hơn 100 món Á Âu.${customTip}`;
+    scene1Voice = `Đi Bà Nà Hills đừng đi sau 9 giờ sáng nếu bạn không muốn xếp hàng cả tiếng dưới chân cáp treo!`;
+    scene2Voice = `Mình đi chuyến cáp sớm lướt giữa biển mây lên thẳng Cầu Vàng lúc còn vắng tanh, tha hồ chụp ảnh đôi bàn tay khổng lồ rồi dạo qua khu Làng Pháp và ăn trưa buffet hơn 100 món Á Âu.${customTip}`;
   } else if (combinedLower.includes("ngũ hành sơn") || combinedLower.includes("huyền không")) {
-    scene1Voice = `Trải nghiệm chiến dịch ${campaignTitle} tại danh thắng Ngũ Hành Sơn Đà Nẵng, tuyệt tác thiên nhiên và tâm linh nổi tiếng miền Trung!`;
-    scene2Voice = `Điều đặc sắc nhất tại đây là khoảnh khắc ánh nắng rọi thẳng qua vòm Động Huyền Không tạo nên khung cảnh huyền ảo kỳ vĩ, kết hợp chiêm bái Chùa Linh Ứng cổ kính, ngắm toàn cảnh biển Non Nước từ đỉnh Thủy Sơn và ghé thăm làng đá mỹ nghệ hơn 400 năm tuổi.${customTip}`;
+    scene1Voice = `Đi Ngũ Hành Sơn Đà Nẵng mà bỏ lỡ khung giờ 11 giờ trưa tại Động Huyền Không là tiếc lắm luôn!`;
+    scene2Voice = `Đúng tầm trưa là lúc luồng nắng mặt trời rọi thẳng qua vòm hang đá xuống tượng Phật đẹp kỳ ảo. Đi cùng gia đình bạn nhớ chọn gói có thang máy kính lên thẳng Chùa Linh Ứng cho đỡ leo dốc mệt.${customTip}`;
   } else if (combinedLower.includes("cù lao chàm")) {
-    scene1Voice = `Chào đón mùa hè rực rỡ cùng chiến dịch ${campaignTitle} tại đảo ngọc Cù Lao Chàm chỉ với 20 phút lướt cano cao tốc!`;
-    scene2Voice = `Tại đây, bạn sẽ được tự do lặn ngắm rạn san hô tự nhiên rực rỡ dưới làn nước trong vắt tại Bãi Chồng, khám phá khu dự trữ sinh quyển thế giới, thăm Giếng cổ Chăm Pa và thưởng thức đại tiệc hải sản tươi sống ngay sát bờ biển.${customTip}`;
+    scene1Voice = `Chỉ mất đúng 20 phút đi cano cao tốc từ Cửa Đại là tới vùng biển nước trong vắt nhìn thấu rạn san hô!`;
+    scene2Voice = `Ra tới Cù Lao Chàm bạn được phát kính lặn ngắm san hô tự nhiên ở Bãi Chồng, ghé thăm Giếng cổ Chăm Pa rồi ăn trưa hải sản tươi sống ngay sát bờ biển.${customTip}`;
   }
 
   const t1 = buildTimeRange(0, d1);
@@ -324,11 +362,12 @@ Trả về JSON có: title, targetDurationSec (${targetDuration}), caption, scen
   const t4 = buildTimeRange(d1 + d2 + d3, targetDuration);
 
   return {
-    title: `Review Chi Tiết Chiến Dịch: ${campaignTitle}`,
+    title: `Kinh Nghiệm Đi ${stripBannedInternalJargon(tourName)} Thực Tế`,
     targetDurationSec: targetDuration,
-    caption: `Khám phá trọn vẹn chiến dịch "${campaignTitle}" (${tourName}) tại ${location}! Trải nghiệm các điểm đặc sắc nhất với giá vé ưu đãi chỉ ${priceDisplay}, tích hợp mã QR vào cổng tức thì không cần xếp hàng. Đặt vé ngay qua link đối tác! #TravelLink #${location.replace(/[\s,-]/g, "")} #DuLichVietNam #ReviewDuLich`,
-    hookText: `KHÁM PHÁ ${campaignTitle.toUpperCase()} - ${location.toUpperCase()}`,
-    ctaText: "ĐẶT VÉ CHÍNH HÃNG NHẬN VOUCHER NGAY",
+    caption: `Kinh nghiệm đi ${stripBannedInternalJargon(tourName)} tại ${location} cho mọi người! Giá vé chính thức ${priceDisplay}, quét mã QR vào cổng tiện lợi. ${ctaObj.spokenCta} #TravelLink #${location.replace(/[\s,-]/g, "")} #DuLichVietNam #KinhNghiemDuLich`,
+    hookText: `LƯU Ý TRƯỚC KHI ĐI ${location.toUpperCase()}`,
+    ctaText: ctaObj.onScreenCta,
+    ctaKeyword,
     scenes: [
       {
         sceneNumber: 1,
@@ -336,9 +375,9 @@ Trả về JSON có: title, targetDurationSec (${targetDuration}), caption, scen
         durationSec: d1,
         timeRange: t1,
         visualTag: "aerial_wide_scenic",
-        overlayText: `CHIẾN DỊCH: ${campaignTitle.toUpperCase()}`,
-        voiceoverText: scene1Voice,
-        bRollDescription: `Toàn cảnh mở màn ${tourName} tại ${location} hùng vĩ trong ánh nắng ban mai.`,
+        overlayText: `MẸO ĐI ${location.toUpperCase()} KHÔNG XẾP HÀNG`,
+        voiceoverText: normalizeTextForTts(scene1Voice),
+        bRollDescription: `Toàn cảnh mở màn ${tourName} tại ${location} chân thực trong ánh nắng ban mai, không biến dạng kiến trúc.`,
       },
       {
         sceneNumber: 2,
@@ -346,9 +385,9 @@ Trả về JSON có: title, targetDurationSec (${targetDuration}), caption, scen
         durationSec: d2,
         timeRange: t2,
         visualTag: "human_pov_checkin",
-        overlayText: `ĐẶC SẮC & TRẢI NGHIỆM NỔI BẬT TẠI ${location.toUpperCase()}`,
-        voiceoverText: scene2Voice,
-        bRollDescription: `Chuỗi hình ảnh thực tế các điểm đặc sắc, kiến trúc, cảnh quan và trải nghiệm của tour.`,
+        overlayText: `TRẢI NGHIỆM THỰC TẾ TẠI ${location.toUpperCase()}`,
+        voiceoverText: normalizeTextForTts(scene2Voice),
+        bRollDescription: `Chuỗi hình ảnh thực tế của Merchant về cảnh quan, kiến trúc và trải nghiệm.`,
       },
       {
         sceneNumber: 3,
@@ -356,9 +395,9 @@ Trả về JSON có: title, targetDurationSec (${targetDuration}), caption, scen
         durationSec: d3,
         timeRange: t3,
         visualTag: "ticket_qr_entry",
-        overlayText: `VÉ TRỌN GÓI CHỈ ${priceDisplay} · QUÉT QR VÀO CỔNG`,
-        voiceoverText: scene3Voice,
-        bRollDescription: `Thông tin quyền lợi gói vé ưu đãi và cổng quét QR Code vào khu du lịch tiện lợi.`,
+        overlayText: `VÉ CHÍNH THỨC ${priceDisplay} · QUÉT QR VÀO CỔNG`,
+        voiceoverText: normalizeTextForTts(scene3Voice),
+        bRollDescription: `Thông tin quyền lợi gói vé và cổng quét QR Code vào khu du lịch.`,
       },
       {
         sceneNumber: 4,
@@ -366,9 +405,9 @@ Trả về JSON có: title, targetDurationSec (${targetDuration}), caption, scen
         durationSec: d4,
         timeRange: t4,
         visualTag: "cta_voucher_bio",
-        overlayText: "ĐẶT VÉ CHÍNH HÃNG · NHẬN VOUCHER ƯU ĐÃI NGAY",
-        voiceoverText: scene4Voice,
-        bRollDescription: `Màn hình thông tin tổng kết chiến dịch và hướng dẫn đặt vé chính thức.`,
+        overlayText: ctaObj.onScreenCta,
+        voiceoverText: normalizeTextForTts(scene4Voice),
+        bRollDescription: `Màn hình End-Card HTML/CSS 9:16 tổng kết thông tin sản phẩm và hướng dẫn Comment nhận mã.`,
       },
     ],
   };
@@ -622,7 +661,8 @@ export async function composeAutoReviewVideo(
             const museRes = await generateMuseVideoClip({
               prompt: musePrompt,
               startImageBuffer: imgBuf,
-              endImageBuffer: nextBuf,
+              // Cấm tuyệt đối morphing biến dạng giữa 2 công trình kiến trúc khác nhau: khóa endImageBuffer = imgBuf
+              endImageBuffer: imgBuf,
               durationSeconds: Math.max(5, Math.ceil(targetClipDur)),
               aspectRatio: "9:16",
               includeAudioPrompt: false,
@@ -654,19 +694,33 @@ export async function composeAutoReviewVideo(
       const fullVoiceoverText = script.scenes.map((s) => s.voiceoverText).join(" ");
       const closingImageBuffer = downloadedBuffers[downloadedBuffers.length - 1] || downloadedBuffers[0];
 
+      const safeEndCard = sanitizeEndCardWithDatabaseTruth({
+        product: {
+          name: tourInfo?.productName || script.title.replace(/^Kinh Nghiệm.*?:\s*/i, ""),
+          sale_price: Number(tourInfo?.salePrice) > 0 ? Number(tourInfo?.salePrice) : 950000,
+          original_price: tourInfo?.originalPrice ?? null,
+          inclusions: tourInfo?.highlights,
+        },
+        merchant: {
+          name: tourInfo?.merchantName || "Đối tác Du lịch Chính thức",
+          phone: tourInfo?.hotline ?? null,
+        },
+      });
+
       const endCardConfig: TourEndCardConfig = {
-        productName: tourInfo?.productName || script.title.replace(/^Review.*?:\s*/i, ""),
-        location: tourInfo?.location || "Đà Nẵng, Việt Nam",
-        salePrice: Number(tourInfo?.salePrice) > 0 ? Number(tourInfo?.salePrice) : 950000,
-        originalPrice: tourInfo?.originalPrice ?? 1150000,
+        productName: safeEndCard.productName,
+        location: normalizeVietnameseProductDiacritics(tourInfo?.location || "Đà Nẵng, Việt Nam"),
+        salePrice: safeEndCard.salePrice,
+        originalPrice: safeEndCard.originalPrice,
         highlights: tourInfo?.highlights || [
-          "Vé tham quan & trải nghiệm đặc sắc trọn gói",
-          "Khám phá các tọa độ check-in nổi bật nhất",
-          "Vé điện tử QR Code vào cổng ưu tiên, không chờ đợi",
+          "Vé tham quan & trải nghiệm chính thức",
+          "Vé điện tử QR Code quét trực tiếp tại cổng",
         ],
-        ctaText: script.ctaText || "ĐẶT VÉ CHÍNH HÃNG - QUÉT MÃ VÀO CỔNG",
-        hotline: "1900 8888 (Tư vấn 24/7)",
-        merchantName: tourInfo?.merchantName || "Đối tác Du lịch Chính thức",
+        ctaText: script.ctaText || `COMMENT ${script.ctaKeyword} · NHẬN MÃ VIP05`,
+        ctaKeyword: script.ctaKeyword,
+        productCode: script.ctaKeyword,
+        hotline: safeEndCard.hotline,
+        merchantName: safeEndCard.merchantName,
       };
 
       const finalBuffer = await composeChainedOmniVideo({

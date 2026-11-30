@@ -14,6 +14,11 @@
  *    - Voiceover tiếng Việt giàu cảm xúc ~40-50 từ.
  */
 
+import {
+  normalizeVietnameseProductDiacritics,
+  resolveCampaignCtaKeyword,
+} from "./ugc-script-generator.ts";
+
 export interface ChainedAssetInput {
   asset_id: string;
   url: string;
@@ -29,6 +34,8 @@ export interface TourEndCardSpec {
   originalPrice?: number | null;
   highlights: string[];
   ctaText: string;
+  ctaKeyword: string;
+  productCode: string;
   hotline: string;
   merchantName?: string;
 }
@@ -36,6 +43,7 @@ export interface TourEndCardSpec {
 export interface ChainedPromptPlanInput {
   productName: string;
   campaignName?: string;
+  ctaKeyword?: string;
   location: string;
   salePrice: number;
   originalPrice?: number | null;
@@ -372,6 +380,15 @@ export function buildChainedPromptPlan(input: ChainedPromptPlanInput): ChainedPr
   const requestedDuration = input.targetDurationSec ?? 10;
   const is10s = requestedDuration <= 12;
 
+  const normalizedProductName = normalizeVietnameseProductDiacritics(input.productName);
+  const normalizedLocation = normalizeVietnameseProductDiacritics(input.location);
+  const resolvedCtaKeyword = resolveCampaignCtaKeyword({
+    ctaKeyword: input.ctaKeyword,
+    campaignName: input.campaignName,
+    productName: normalizedProductName,
+    location: normalizedLocation,
+  });
+
   const assets = input.mediaAssets;
   const numAssets = Math.min(4, Math.max(2, assets.length));
   const formattedPrice = Number(input.salePrice).toLocaleString("vi-VN");
@@ -539,8 +556,8 @@ export function buildChainedPromptPlan(input: ChainedPromptPlanInput): ChainedPr
           .trim();
 
       const tourEndCardSpec: TourEndCardSpec = {
-        productName: input.productName,
-        location: input.location,
+        productName: normalizedProductName,
+        location: normalizedLocation,
         salePrice: input.salePrice,
         originalPrice: input.originalPrice ?? null,
         highlights:
@@ -548,6 +565,8 @@ export function buildChainedPromptPlan(input: ChainedPromptPlanInput): ChainedPr
             ? input.authenticTips.slice(0, 3)
             : defaultHighlights,
         ctaText: stripEmojis(input.officialCta || "ĐẶT VÉ CHÍNH HÃNG - QUÉT MÃ VÀO CỔNG"),
+        ctaKeyword: resolvedCtaKeyword,
+        productCode: resolvedCtaKeyword,
         hotline: "1900 8888 (Tư vấn 24/7)",
         merchantName: input.merchantName,
       };
@@ -693,14 +712,16 @@ export function buildChainedPromptPlan(input: ChainedPromptPlanInput): ChainedPr
         ];
 
     const tourEndCardSpec: TourEndCardSpec = {
-      productName: input.productName,
-      location: input.location,
+      productName: normalizedProductName,
+      location: normalizedLocation,
       salePrice: input.salePrice,
       originalPrice: input.originalPrice ?? null,
       highlights: (input.authenticTips && input.authenticTips.length > 0)
         ? input.authenticTips.slice(0, 3)
         : fallbackTourEndCardHighlights,
       ctaText: stripEmojis(input.officialCta || "ĐẶT VÉ CHÍNH HÃNG - QUÉT MÃ VÀO CỔNG"),
+      ctaKeyword: resolvedCtaKeyword,
+      productCode: resolvedCtaKeyword,
       hotline: "1900 8888 (Tư vấn 24/7)",
       merchantName: input.merchantName,
     };
@@ -797,58 +818,58 @@ export function buildChainedPromptPlan(input: ChainedPromptPlanInput): ChainedPr
 
     if (isNguHanhSon30s) {
       actVoices = [
-        `Khám phá chiến dịch ${campaignLabel} tại danh thắng Ngũ Hành Sơn Đà Nẵng với vẻ đẹp kỳ vĩ có một không hai!`,
-        `[pause 0.2s] Điểm đặc sắc nhất chính là khoảnh khắc ánh nắng xuyên qua vòm Động Huyền Không huyền ảo, kết hợp chiêm bái Chùa Linh Ứng cổ kính và ngắm toàn cảnh biển Non Nước từ đỉnh Thủy Sơn.`,
-        `[pause 0.2s] Kinh nghiệm thực tế cho bạn: ${tipCondensed.toLowerCase()}. Gói vé ưu đãi trong chiến dịch chỉ ${formattedPrice} đồng, đã bao gồm thang máy kính khứ hồi và vé QR vào cổng tức thì không cần xếp hàng.`,
-        `[pause 0.2s] Đừng bỏ lỡ cơ hội trải nghiệm trọn vẹn hôm nay, bấm ngay vào liên kết đặt vé chính hãng để giữ chỗ và nhận ưu đãi giảm thêm 5% nhé!`,
+        `Đi Ngũ Hành Sơn Đà Nẵng mà bỏ lỡ khung giờ 11 giờ trưa tại Động Huyền Không là tiếc lắm luôn!`,
+        `[pause 0.2s] Đúng tầm trưa là lúc luồng nắng mặt trời rọi thẳng qua vòm Động Huyền Không huyền ảo, kết hợp chiêm bái Chùa Linh Ứng cổ kính và ngắm toàn cảnh biển Non Nước từ đỉnh Thủy Sơn.`,
+        `[pause 0.2s] Kinh nghiệm thực tế cho bạn: ${tipCondensed.toLowerCase()}. Giá vé công bố chính thức là ${formattedPrice} đồng, đã bao gồm thang máy kính khứ hồi và vé QR vào cổng tiện lợi.`,
+        `[pause 0.2s] Comment ${resolvedCtaKeyword} hoặc nhắn tin ngay để nhận link đặt vé chính hãng và mã ưu đãi riêng VIP05 từ trợ lý AI nhé!`,
       ];
       actCaptions = [
-        `CHIẾN DỊCH: ${campaignLabel.toUpperCase()}\nĐIỂM ĐẾN: NGŨ HÀNH SƠN ĐÀ NẴNG`,
-        `ĐẶC SẮC: ĐỘNG HUYỀN KHÔNG & CHÙA LINH ỨNG\nTỌA ĐỘ TÂM LINH & KIỆT TÁC ĐÁ CẨM THẠCH`,
-        `TRỌN GÓI THANG MÁY & VÉ QR: ${formattedPrice}Đ\nMẸO HAY: ${tipCondensed.toUpperCase()}`,
-        `SẴN SÀNG ĐẶT VÉ CHÍNH HÃNG NGAY\nƯU ĐÃI ĐỘC QUYỀN · VÀO CỔNG TỨC THÌ`,
+        `ĐỪNG BỎ LỠ KHUNG GIỜ 11H TRƯA\nĐỘNG HUYỀN KHÔNG · NGŨ HÀNH SƠN`,
+        `THIÊN QUANG ĐỈNH & CHÙA LINH ỨNG\nTỌA ĐỘ TÂM LINH ĐÁ CẨM THẠCH`,
+        `VÉ THANG MÁY & QR: ${formattedPrice}Đ\nMẸO HAY: ${tipCondensed.toUpperCase()}`,
+        `COMMENT "${resolvedCtaKeyword}" HOẶC NHẮN TIN NGAY\nNHẬN LINK VÉ & MÃ ƯU ĐÃI VIP05`,
       ];
     } else if (isBaNa30s) {
       actVoices = [
-        `Chào mừng bạn đến với chiến dịch ${campaignLabel}, hành trình khám phá trọn vẹn đỉnh Bà Nà Hills Đà Nẵng giữa biển mây bồng bềnh!`,
-        `[pause 0.2s] Tại đây, bạn sẽ được lướt trên tuyến cáp treo đạt kỷ lục thế giới, dạo bước trên tuyệt tác Cầu Vàng nâng đỡ bởi đôi bàn tay khổng lồ và check-in quần thể kiến trúc Làng Pháp cổ kính tráng lệ.`,
-        `[pause 0.2s] Đặc biệt hơn, đừng quên thưởng thức đại tiệc buffet hơn 100 món Á Âu tại Quảng trường Nhật Thực. Lưu ý thực tế là ${tipCondensed.toLowerCase()}. Vé trọn gói ưu đãi chỉ còn ${formattedPrice} đồng, quét mã QR qua cổng tự động siêu nhanh!`,
-        `[pause 0.2s] Lịch trình đã sẵn sàng, hãy nhấp ngay vào liên kết đặt vé chính thức bên dưới để nhận voucher giảm giá độc quyền cho chuyến đi của bạn nhé!`,
+        `Đi Bà Nà Hills đừng đi sau 9 giờ sáng nếu bạn không muốn xếp hàng cả tiếng dưới chân cáp treo!`,
+        `[pause 0.2s] Mình đi chuyến cáp sớm lướt qua rừng nguyên sinh, dạo bước trên Cầu Vàng lúc còn vắng người và check-in quần thể kiến trúc Làng Pháp cổ kính.`,
+        `[pause 0.2s] Buổi trưa ghé thưởng thức buffet hơn 100 món Á Âu tại Quảng trường Nhật Thực. Lưu ý thực tế là ${tipCondensed.toLowerCase()}. Vé công bố chính thức là ${formattedPrice} đồng, quét mã QR qua cổng tự động siêu nhanh!`,
+        `[pause 0.2s] Comment ${resolvedCtaKeyword} hoặc nhắn tin ngay để nhận link đặt vé chính hãng và mã ưu đãi riêng VIP05 cho chuyến đi của bạn nhé!`,
       ];
       actCaptions = [
-        `CHIẾN DỊCH: ${campaignLabel.toUpperCase()}\nKHÁM PHÁ ĐỈNH BÀ NÀ HILLS ĐÀ NẴNG`,
-        `ĐẶC SẮC: CẦU VÀNG & LÀNG PHÁP CỔ KÍNH\nTUYẾN CÁP TREO KỶ LỤC GIỮA BIỂN MÂY`,
-        `BUFFET 100+ MÓN & VÉ QR CHỈ: ${formattedPrice}Đ\nLƯU Ý: ${tipCondensed.toUpperCase()}`,
-        `ĐẶT VÉ CHÍNH HÃNG NGAY HÔM NAY\nQUÉT MÃ VÀO CỔNG · KHÔNG XẾP HÀNG`,
+        `ĐI BÀ NÀ ĐỪNG ĐI SAU 9H SÁNG\nMẸO SĂN MÂY CẦU VÀNG VẮNG KHÁCH`,
+        `CẦU VÀNG & LÀNG PHÁP CỔ KÍNH\nTUYẾN CÁP TREO GIỮA BIỂN MÂY`,
+        `BUFFET 100+ MÓN & VÉ QR: ${formattedPrice}Đ\nLƯU Ý: ${tipCondensed.toUpperCase()}`,
+        `COMMENT "${resolvedCtaKeyword}" HOẶC NHẮN TIN NGAY\nNHẬN LINK VÉ & MÃ ƯU ĐÃI VIP05`,
       ];
     } else if (isCuLaoCham30s) {
       actVoices = [
-        `Cùng khám phá chiến dịch ${campaignLabel}, hành trình vi vu đảo ngọc Cù Lao Chàm chỉ với 20 phút lướt sóng cano cao tốc!`,
-        `[pause 0.2s] Điểm đặc sắc khiến du khách mê mẩn chính là làn nước biển trong vắt nhìn thấu rạn san hô tự nhiên rực rỡ tại Bãi Chồng, kết hợp tham quan Giếng cổ Chăm Pa và thưởng thức hải sản tươi sống ngay trên bãi biển.`,
-        `[pause 0.2s] Mẹo nhỏ cho bạn: ${tipCondensed.toLowerCase()}. Trọn gói từ cano khứ hồi, dụng cụ lặn biển đến bữa trưa hải sản ưu đãi chỉ ${formattedPrice} đồng kèm vé điện tử QR xác nhận tức thì.`,
-        `[pause 0.2s] Sẵn sàng cho chuyến đi biển đảo tuyệt vời này chưa? Bấm ngay vào liên kết đặt vé chính hãng bên dưới để giữ chỗ ưu đãi ngay hôm nay!`,
+        `Chỉ 20 phút đi cano cao tốc từ Cửa Đại, bạn sẽ tới vùng biển đảo Cù Lao Chàm nước trong vắt nhìn thấu đáy!`,
+        `[pause 0.2s] Điểm khiến mình mê nhất là được lặn ngắm rạn san hô tự nhiên rực rỡ tại Bãi Chồng, kết hợp tham quan Giếng cổ Chăm Pa và ăn trưa hải sản tươi sống ngay sát biển.`,
+        `[pause 0.2s] Mẹo nhỏ cho bạn: ${tipCondensed.toLowerCase()}. Gói vé từ cano khứ hồi, dụng cụ lặn biển đến bữa trưa hải sản có giá chính thức ${formattedPrice} đồng kèm vé điện tử QR.`,
+        `[pause 0.2s] Comment ${resolvedCtaKeyword} hoặc nhắn tin ngay để nhận link đặt vé chính hãng và mã ưu đãi riêng VIP05 hôm nay nhé!`,
       ];
       actCaptions = [
-        `CHIẾN DỊCH: ${campaignLabel.toUpperCase()}\nTHIÊN ĐƯỜNG BIỂN ĐẢO CÙ LAO CHÀM`,
-        `ĐẶC SẮC: CANO CAO TỐC & LẶN NGẮM SAN HÔ\nTHƯỞNG THỨC HẢI SẢN TƯƠI SỐNG BÃI CHỒNG`,
-        `TOUR TRỌN GÓI ƯU ĐÃI CHỈ: ${formattedPrice}Đ\nMẸO THỰC TẾ: ${tipCondensed.toUpperCase()}`,
-        `ĐẶT VÉ GIỮ CHỖ CHÍNH HÃNG NGAY\nNHẬN VOUCHER ƯU ĐÃI ĐỘC QUYỀN`,
+        `20 PHÚT CANO RA ĐẢO CÙ LAO CHÀM\nNƯỚC BIỂN TRONG VẮT NHÌN THẤU ĐÁY`,
+        `CANO CAO TỐC & LẶN NGẮM SAN HÔ\nHẢI SẢN TƯƠI SỐNG BÃI CHỒNG`,
+        `VÉ CHÍNH THỨC: ${formattedPrice}Đ\nMẸO THỰC TẾ: ${tipCondensed.toUpperCase()}`,
+        `COMMENT "${resolvedCtaKeyword}" HOẶC NHẮN TIN NGAY\nNHẬN LINK VÉ & MÃ ƯU ĐÃI VIP05`,
       ];
     } else {
       const customNote = input.customInstructions
-        ? ` Đặc biệt: ${condenseTip(input.customInstructions, 14)}.`
+        ? ` Lưu ý thêm: ${condenseTip(input.customInstructions, 14)}.`
         : "";
       actVoices = [
-        `Khám phá ngay chiến dịch ${campaignLabel} tại ${input.location}, hành trình du lịch đang được săn đón nhất mùa này!`,
-        `[pause 0.2s] Đến với ${input.productName}, bạn sẽ được chiêm ngưỡng trọn vẹn cảnh quan thiên nhiên đặc sắc, những góc check-in biểu tượng triệu view cùng không gian văn hóa và ẩm thực bản địa vô cùng ấn tượng.${customNote}`,
-        `[pause 0.2s] Bí kíp dành cho bạn là ${tipCondensed.toLowerCase()}. Giá vé ưu đãi chính hãng trong chiến dịch chỉ ${formattedPrice} đồng, tiết kiệm đến ${discountPct} phần trăm, tích hợp mã QR điện tử vào cổng trực tiếp không chờ đợi.`,
-        `[pause 0.2s] Mọi trải nghiệm tuyệt vời nhất đã sẵn sàng, hãy bấm ngay vào liên kết đặt vé chính thức bên dưới để giữ chỗ và nhận ưu đãi hôm nay!`,
+        `Đừng vội đi ${normalizedLocation} nếu bạn chưa biết kinh nghiệm thực tế khi trải nghiệm ${normalizedProductName}!`,
+        `[pause 0.2s] Trực tiếp đến ${normalizedProductName}, bạn sẽ được tận mắt ngắm cảnh quan thiên nhiên đặc sắc, những góc chụp hình ấn tượng cùng dịch vụ trải nghiệm bản địa chu đáo.${customNote}`,
+        `[pause 0.2s] Bí kíp dành cho bạn là ${tipCondensed.toLowerCase()}. Giá vé công bố chính thức là ${formattedPrice} đồng, tích hợp mã QR điện tử vào cổng trực tiếp tiện lợi.`,
+        `[pause 0.2s] Comment ${resolvedCtaKeyword} hoặc nhắn tin ngay để nhận link đặt vé chính hãng và mã ưu đãi riêng VIP05 hôm nay nhé!`,
       ];
       actCaptions = [
-        `CHIẾN DỊCH: ${campaignLabel.toUpperCase()}\nĐIỂM ĐẾN NỔI BẬT: ${input.location.toUpperCase()}`,
-        `ĐẶC SẮC: ${input.productName.toUpperCase()}\nTRẢI NGHIỆM CHECK-IN & DỊCH VỤ ĐỈNH CAO`,
-        `ƯU ĐÃI CHÍNH HÃNG CHỈ: ${formattedPrice}Đ (-${discountPct}%)\nVÉ QR VÀO CỔNG · ${tipCondensed.toUpperCase()}`,
-        `SẴN SÀNG ĐẶT VÉ CHÍNH HÃNG NGAY\nOFFICIAL CHECKOUT · GIỮ CHỖ TỨC THÌ`,
+        `KINH NGHIỆM ĐI ${normalizedLocation.toUpperCase()}\nLƯU Ý TRƯỚC KHI ĐẶT VÉ`,
+        `TRẢI NGHIỆM: ${normalizedProductName.toUpperCase()}\nGÓC CHỤP & DỊCH VỤ THỰC TẾ`,
+        `VÉ CHÍNH THỨC: ${formattedPrice}Đ\nVÉ QR VÀO CỔNG · ${tipCondensed.toUpperCase()}`,
+        `COMMENT "${resolvedCtaKeyword}" HOẶC NHẮN TIN NGAY\nNHẬN LINK VÉ & MÃ ƯU ĐÃI VIP05`,
       ];
     }
 
@@ -947,8 +968,8 @@ export function buildChainedPromptPlan(input: ChainedPromptPlanInput): ChainedPr
         ];
 
     const tourEndCardSpec30s: TourEndCardSpec = {
-      productName: input.productName,
-      location: input.location,
+      productName: normalizedProductName,
+      location: normalizedLocation,
       salePrice: input.salePrice,
       originalPrice: origPriceNum,
       highlights:
@@ -958,6 +979,8 @@ export function buildChainedPromptPlan(input: ChainedPromptPlanInput): ChainedPr
           ? input.authenticTips.slice(0, 3)
           : defaultHighlights30s,
       ctaText: stripEmojis(input.officialCta || "ĐẶT VÉ CHÍNH HÃNG - QUÉT MÃ VÀO CỔNG"),
+      ctaKeyword: resolvedCtaKeyword,
+      productCode: resolvedCtaKeyword,
       hotline: "1900 8888 (Tư vấn 24/7)",
       merchantName: input.merchantName,
     };
@@ -1117,14 +1140,16 @@ export function buildChainedPromptPlan(input: ChainedPromptPlanInput): ChainedPr
       ];
 
   const tourEndCardSpec: TourEndCardSpec = {
-    productName: input.productName,
-    location: input.location,
+    productName: normalizedProductName,
+    location: normalizedLocation,
     salePrice: input.salePrice,
     originalPrice: input.originalPrice ?? null,
     highlights: (input.authenticTips && input.authenticTips.length > 0)
       ? input.authenticTips.slice(0, 3)
       : defaultHighlights18s,
     ctaText: stripEmojis(input.officialCta || "ĐẶT VÉ CHÍNH HÃNG - QUÉT MÃ VÀO CỔNG"),
+    ctaKeyword: resolvedCtaKeyword,
+    productCode: resolvedCtaKeyword,
     hotline: "1900 8888 (Tư vấn 24/7)",
     merchantName: input.merchantName,
   };

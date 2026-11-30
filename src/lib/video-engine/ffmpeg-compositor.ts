@@ -6,6 +6,15 @@ import path from "node:path";
 import ffmpegPath from "ffmpeg-static";
 // @ts-ignore - node-edge-tts does not have type declaration
 import { EdgeTTS } from "node-edge-tts";
+import {
+  buildDynamicSubtitleChunks,
+  normalizeTextForTts,
+  normalizeVietnameseProductDiacritics,
+  resolveCampaignCtaKeyword,
+  stripBannedInternalJargon,
+} from "./ugc-script-generator.ts";
+import { renderEndCardHtmlTemplate } from "./end-card-template.ts";
+import { sanitizeEndCardWithDatabaseTruth } from "./quality-control-validator.ts";
 
 export interface TextOverlayConfig {
   hookText?: string;
@@ -245,16 +254,14 @@ export async function createSingleImageMotionClip(
 
 /**
  * 1. Sinh file âm thanh thuyết minh tiếng Việt hoàn toàn miễn phí bằng Edge-TTS
+ * Tích hợp bước tiền xử lý normalizeTextForTts (loại bỏ từ nội bộ, xóa từ lặp, chèn ngắt nghỉ tự nhiên, chống nuốt chữ cuối câu)
  */
 export async function generateVoiceoverAudio(
   text: string,
   outputPath: string,
   voice = "vi-VN-HoaiMyNeural"
 ): Promise<void> {
-  const cleanText = text
-    .replace(/\[pause\s*[\d\.]+s?\]/gi, " ... ")
-    .replace(/[\[\]]/g, "")
-    .trim();
+  const cleanText = normalizeTextForTts(text);
 
   try {
     const ttsHigh = new EdgeTTS({
@@ -527,9 +534,38 @@ export interface TourEndCardConfig {
   originalPrice?: number | null;
   highlights?: string[];
   ctaText?: string;
-  hotline?: string;
+  hotline?: string | null;
   merchantName?: string;
   authenticTips?: string[];
+  ctaKeyword?: string | null;
+  productCode?: string | null;
+  resellerCode?: string | null;
+}
+
+/**
+ * Xây dựng bộ lọc Dynamic Subtitles (3-5 từ/nhịp) nằm gọn trong TikTok/Reels Safe Zone
+ * (Không bao giờ dùng chữ chạy ngang Scrolling Marquee; đặt ở y=h*0.68 tránh nút tương tác bên phải và caption bên dưới)
+ */
+export function buildSafeZoneDynamicSubtitleFilters(
+  voiceoverScript: string,
+  totalDurationSec: number,
+  fontPath: string
+): string[] {
+  const chunks = buildDynamicSubtitleChunks(voiceoverScript, totalDurationSec, 0, 4);
+  const textShadowStyle =
+    "borderw=2:bordercolor=black@0.88:shadowx=2:shadowy=2:shadowcolor=black@0.75";
+
+  return chunks.slice(0, 18).map((chunk, idx) => {
+    const cleanText = sanitizeForDrawtext(stripBannedInternalJargon(chunk.text))
+      .replace(/'/g, "")
+      .replace(/:/g, "\\:");
+    const isHookChunk = idx === 0 || chunk.startSec < 3.0;
+    const fontColor = isHookChunk ? "0xFFD700" : "white";
+    const boxColor = isHookChunk ? "0x0B132B@0.86" : "black@0.72";
+    const alphaExpr = buildAlphaFadeExpr(chunk.startSec, chunk.endSec, 0.18);
+    // TikTok/Reels Safe Zone: x căn giữa vùng trái-giữa, y = h*0.68 (trên vùng caption đáy 25% và dưới đỉnh 15%)
+    return `drawtext=fontfile='${fontPath}':text='${cleanText}':fontcolor=${fontColor}:fontsize=40:${textShadowStyle}:box=1:boxcolor=${boxColor}:boxborderw=14:${alphaExpr}:x=(w-text_w)/2:y=h*0.68:enable='between(t,${chunk.startSec},${chunk.endSec})':expansion=none`;
+  });
 }
 
 /**
@@ -810,9 +846,9 @@ function sanitizeForDrawtext(text?: string): string {
 }
 
 /**
- * Tự động ngắt dòng thông minh cho tiêu đề End-Card để tránh tràn mép khung hình
+ * Tự động ngắt dòng theo từ nguyên vẹn (word-wrap, không cắt ngang từ hay thêm "...")
  */
-function wrapText(text: string, maxCharsPerLine = 24): string {
+function wrapText(text: string, maxCharsPerLine = 24, maxLines = 2): string {
   if (!text || text.length <= maxCharsPerLine) return text;
   const words = text.split(/\s+/);
   const lines: string[] = [];
@@ -826,10 +862,10 @@ function wrapText(text: string, maxCharsPerLine = 24): string {
     } else {
       lines.push(currentLine);
       currentLine = word;
-      if (lines.length >= 2) break;
+      if (lines.length >= maxLines) break;
     }
   }
-  if (currentLine && lines.length < 2) {
+  if (currentLine && lines.length < maxLines) {
     lines.push(currentLine);
   }
   return lines.join("\n");
@@ -856,89 +892,123 @@ export async function createBlurredTourInfoClip(params: {
     const imgPath = path.join(tempDir, "card_bg.jpg");
     await fs.writeFile(imgPath, params.imageBuffer);
 
-    // Tính toán tỷ lệ giảm giá nếu có
-    const discount =
-      params.info.originalPrice && params.info.originalPrice > params.info.salePrice
-        ? Math.round(
-            ((params.info.originalPrice - params.info.salePrice) / params.info.originalPrice) * 100
-          )
-        : 0;
+    // Chuẩn hóa dữ liệu End-Card theo Zero-Hallucination Rule (đối chiếu với dữ liệu gốc của Merchant & Product)
+    const safeEndCard = sanitizeEndCardWithDatabaseTruth({
+      product: {
+        name: params.info.productName || "Tour Du Lịch",
+        sale_price: Number(params.info.salePrice || 0),
+        original_price: params.info.originalPrice ?? null,
+        inclusions: params.info.highlights ?? [],
+      },
+      merchant: {
+        name: params.info.merchantName || "Đối tác Du lịch Chính thức",
+        phone: params.info.hotline ?? null,
+      },
+    });
+
+    // Đồng bộ Keyword Trigger duy nhất từ campaign.cta_keyword choทั้ง Audio và End-Card
+    const resolvedCtaKeyword = resolveCampaignCtaKeyword({
+      ctaKeyword: params.info.ctaKeyword,
+      productCode: params.info.productCode,
+      productName: safeEndCard.productName,
+      location: params.info.location,
+    });
+
+    // Lưu bản xuất HTML/CSS Template chuẩn 9:16 (1080x1920) phục vụ kiểm toán giao diện và render
+    const htmlTemplatePath = path.join(tempDir, "endcard_template.html");
+    const htmlContent = renderEndCardHtmlTemplate({
+      productName: safeEndCard.productName,
+      merchantName: safeEndCard.merchantName,
+      location: params.info.location,
+      salePrice: safeEndCard.salePrice,
+      originalPrice: safeEndCard.originalPrice,
+      hotline: safeEndCard.hotline,
+      highlights: params.info.highlights,
+      ctaKeyword: resolvedCtaKeyword,
+      productCode: resolvedCtaKeyword,
+      resellerCode: params.info.resellerCode,
+    });
+    await fs.writeFile(htmlTemplatePath, htmlContent, "utf8");
 
     const rawHighlights =
       params.info.highlights && params.info.highlights.length > 0
         ? params.info.highlights.slice(0, 3)
         : params.info.authenticTips && params.info.authenticTips.length > 0
         ? params.info.authenticTips.slice(0, 3)
-        : [
-            "Vé tham quan & dịch vụ trọn gói chính hãng",
-            "Trải nghiệm điểm check-in biểu tượng đẹp nhất",
-            "Hỗ trợ vào cổng ưu tiên, không chờ đợi",
-          ];
+        : [];
 
-    const highlights = rawHighlights.map(
-      (h) => `• ${h.replace(/^[•\-\*\s]+/, "").trim()}`
-    );
+    // Cho phép tự động xuống dòng theo từ nguyên vẹn (word-wrap: break-word, bỏ cắt ngang ellipsis "...vắng k...")
+    // và giữ chuẩn dấu tiếng Việt ("Bà Nà Hills")
+    const highlights = rawHighlights.map((h) => {
+      const cleaned = normalizeVietnameseProductDiacritics(
+        stripBannedInternalJargon(h.replace(/^[•\-\*\s]+/, "").trim())
+      );
+      const wrapped = wrapText(cleaned, 44, 2)
+        .split("\n")
+        .map((line, idx) => (idx === 0 ? `• ${line}` : `  ${line}`))
+        .join("\n");
+      return wrapped;
+    });
 
     const contactLines = [
-      `• Đơn vị tổ chức: ${params.info.merchantName || "Đối tác du lịch uy tín"}`,
-      `• Hotline hỗ trợ: ${params.info.hotline || "1900 8888 (Tư vấn 24/7)"}`,
-      "• Cam kết vé điện tử chính hãng 100%",
+      `• Đơn vị cung cấp: ${safeEndCard.merchantName}`,
+      ...(safeEndCard.hotline ? [`• Hotline chính thức: ${safeEndCard.hotline}`] : []),
     ];
 
-    // Ghi các file văn bản UTF-8 độc lập cho từng khối giao diện, tránh lỗi cú pháp FFmpeg
+    // Ghi các file văn bản UTF-8 độc lập cho từng khối giao diện, kiểm soát chặt overflow & text-wrap
     const headerPath = path.join(tempDir, "header.txt");
-    await fs.writeFile(headerPath, "THÔNG TIN TOUR DU LỊCH CHÍNH HÃNG", "utf8");
+    await fs.writeFile(headerPath, sanitizeForDrawtext(safeEndCard.merchantName).toUpperCase().slice(0, 34), "utf8");
 
     const titlePath = path.join(tempDir, "title.txt");
-    const rawTitle = sanitizeForDrawtext(params.info.productName || "TOUR DU LỊCH").toUpperCase();
-    const wrappedTitle = wrapText(rawTitle, 26);
+    const rawTitle = sanitizeForDrawtext(
+      normalizeVietnameseProductDiacritics(stripBannedInternalJargon(safeEndCard.productName))
+    ).toUpperCase();
+    const wrappedTitle = wrapText(rawTitle, 26, 2);
     const isMultiLineTitle = wrappedTitle.includes("\n");
     await fs.writeFile(titlePath, wrappedTitle, "utf8");
 
     const locationPath = path.join(tempDir, "location.txt");
-    const cleanLocation = sanitizeForDrawtext(params.info.location || "Việt Nam");
+    const cleanLocation = sanitizeForDrawtext(
+      normalizeVietnameseProductDiacritics(params.info.location || "Việt Nam")
+    ).slice(0, 36);
     await fs.writeFile(locationPath, `Điểm đến: ${cleanLocation}`, "utf8");
 
     const pricePath = path.join(tempDir, "price.txt");
     await fs.writeFile(
       pricePath,
-      `GIÁ TRỌN GÓI: ${Number(params.info.salePrice || 0).toLocaleString("vi-VN")} VNĐ`,
+      `GIÁ BÁN: ${Number(safeEndCard.salePrice).toLocaleString("vi-VN")} VNĐ`,
       "utf8"
     );
 
     const discountPath = path.join(tempDir, "discount.txt");
-    await fs.writeFile(
-      discountPath,
-      discount > 0
-        ? `Ưu đãi độc quyền: Giảm ${discount}% khi đặt sớm`
-        : "Ưu đãi độc quyền cho khách hàng đặt sớm",
-      "utf8"
-    );
+    // Zero Hallucination: Chỉ hiển thị dòng giảm giá nếu thực sự có originalPrice > salePrice
+    const discountLine =
+      safeEndCard.showDiscountBadge && safeEndCard.discountPercent !== null && safeEndCard.originalPrice !== null
+        ? `Giá gốc: ${safeEndCard.originalPrice.toLocaleString("vi-VN")}đ · Tiết kiệm ${safeEndCard.discountPercent}%`
+        : "";
+    await fs.writeFile(discountPath, discountLine, "utf8");
 
     const hlTitlePath = path.join(tempDir, "hl_title.txt");
-    await fs.writeFile(hlTitlePath, "TRẢI NGHIỆM NỔI BẬT", "utf8");
+    await fs.writeFile(hlTitlePath, highlights.length > 0 ? "QUYỀN LỢI & ĐIỂM NỔI BẬT" : "", "utf8");
 
     const hlContentPath = path.join(tempDir, "highlights.txt");
     await fs.writeFile(hlContentPath, highlights.map((h) => sanitizeForDrawtext(h)).join("\n"), "utf8");
 
     const contactTitlePath = path.join(tempDir, "contact_title.txt");
-    await fs.writeFile(contactTitlePath, "THÔNG TIN ĐƠN VỊ & HỖ TRỢ", "utf8");
+    await fs.writeFile(contactTitlePath, "ĐƠN VỊ CUNG CẤP CHÍNH THỨC", "utf8");
 
     const contactContentPath = path.join(tempDir, "contact.txt");
     await fs.writeFile(contactContentPath, contactLines.map((c) => sanitizeForDrawtext(c)).join("\n"), "utf8");
 
+    // Chỉ hiển thị DUY NHẤT 1 nút CTA đồng bộ AI Sales Agent, sử dụng chung biến resolvedCtaKeyword với Audio TTS
+    const prodCode = resolvedCtaKeyword;
+    const resCode = (params.info.resellerCode || "VIP05").trim().toUpperCase();
     const cta1Path = path.join(tempDir, "cta1.txt");
-    await fs.writeFile(cta1Path, "ĐẶT VÉ CHÍNH HÃNG - QUÉT MÃ VÀO CỔNG", "utf8");
+    await fs.writeFile(cta1Path, `COMMENT "${prodCode}" HOẶC NHẮN TIN NGAY`, "utf8");
 
     const cta2Path = path.join(tempDir, "cta2.txt");
-    const rawCta2 = params.info.ctaText && !params.info.ctaText.includes("giỏ hàng")
-      ? sanitizeForDrawtext(params.info.ctaText)
-      : "ĐIỀU HƯỚNG OFFICIAL CHECKOUT - GIỮ CHỖ NGAY";
-    await fs.writeFile(
-      cta2Path,
-      rawCta2,
-      "utf8"
-    );
+    const rawCta2 = `Nhận link đặt vé chính hãng & mã ưu đãi riêng ${resCode}`;
+    await fs.writeFile(cta2Path, rawCta2, "utf8");
 
     // Sinh voiceover audio cho End-Card chỉ khi không có track thuyết minh tổng (tránh gọi Edge-TTS 2 lần liên tiếp gây lỗi HTTP 429)
     const cardAudioPath = path.join(tempDir, "card_audio.mp3");
@@ -1308,46 +1378,14 @@ export async function composeChainedOmniVideo(
         );
       }
     } else if (targetDuration >= 25) {
-      // Profile 30–45s Campaign Deep-Dive: 4 chương thuyết phục xuyên suốt thời lượng video
-      const t1End = Number((targetDuration * 0.18).toFixed(1));
-      const t2End = Number((targetDuration * 0.54).toFixed(1));
-      const t3End = Number((targetDuration * 0.80).toFixed(1));
-      const t4End = Number(targetDuration.toFixed(1));
-
-      const act1Raw = input.textOverlay.act1Text || input.textOverlay.hookText;
-      if (act1Raw) {
-        const cleanAct1 = sanitizeForDrawtext(act1Raw).replace(/'/g, "").replace(/:/g, "\\:");
-        const alpha1 = buildAlphaFadeExpr(0, t1End, 0.35);
-        drawtextFilters.push(
-          `drawtext=fontfile='${fontPath}':text='${cleanAct1}':fontcolor=0xFFD700:fontsize=38:line_spacing=10:${textShadowStyle}:box=1:boxcolor=0x0B132B@0.84:boxborderw=14:${alpha1}:x=(w-text_w)/2:y=h*0.72:enable='between(t,0,${t1End})':expansion=none`
-        );
-      }
-
-      const act2Raw = input.textOverlay.act2Text || input.textOverlay.destinationText || input.textOverlay.tipText;
-      if (act2Raw) {
-        const cleanAct2 = sanitizeForDrawtext(act2Raw).replace(/'/g, "").replace(/:/g, "\\:");
-        const alpha2 = buildAlphaFadeExpr(t1End, t2End, 0.35);
-        drawtextFilters.push(
-          `drawtext=fontfile='${fontPath}':text='${cleanAct2}':fontcolor=white:fontsize=36:line_spacing=10:${textShadowStyle}:box=1:boxcolor=black@0.75:boxborderw=14:${alpha2}:x=(w-text_w)/2:y=h*0.72:enable='between(t,${t1End},${t2End})':expansion=none`
-        );
-      }
-
-      const act3Raw = input.textOverlay.act3Text || input.textOverlay.priceBadgeText;
-      if (act3Raw) {
-        const cleanAct3 = sanitizeForDrawtext(act3Raw).replace(/'/g, "").replace(/:/g, "\\:");
-        const alpha3 = buildAlphaFadeExpr(t2End, t3End, 0.35);
-        drawtextFilters.push(
-          `drawtext=fontfile='${fontPath}':text='${cleanAct3}':fontcolor=0xFFD700:fontsize=38:line_spacing=10:${textShadowStyle}:box=1:boxcolor=0x0B132B@0.86:boxborderw=14:${alpha3}:x=(w-text_w)/2:y=h*0.72:enable='between(t,${t2End},${t3End})':expansion=none`
-        );
-      }
-
-      const act4Raw = input.textOverlay.act4Text || input.textOverlay.ctaText;
-      if (act4Raw) {
-        const cleanAct4 = sanitizeForDrawtext(act4Raw).replace(/'/g, "").replace(/:/g, "\\:");
-        const alpha4 = buildAlphaFadeExpr(t3End, t4End, 0.35);
-        drawtextFilters.push(
-          `drawtext=fontfile='${fontPath}':text='${cleanAct4}':fontcolor=0x34D399:fontsize=38:line_spacing=10:${textShadowStyle}:box=1:boxcolor=0x064E3B@0.88:boxborderw=14:${alpha4}:x=(w-text_w)/2:y=h*0.72:enable='between(t,${t3End},${t4End})':expansion=none`
-        );
+      // Profile 30–45s UGC + Social Commerce: Sử dụng Dynamic Subtitles (3-5 từ/nhịp) trong TikTok/Reels Safe Zone
+      const dynamicFilters = buildSafeZoneDynamicSubtitleFilters(
+        input.voiceoverScript,
+        targetDuration,
+        fontPath
+      );
+      if (dynamicFilters.length > 0) {
+        drawtextFilters.push(...dynamicFilters);
       }
     } else {
       // Profile 18s Storytelling
