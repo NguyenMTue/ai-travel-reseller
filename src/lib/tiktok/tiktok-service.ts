@@ -1,5 +1,7 @@
 import { createAdminClient } from "../supabase/admin.ts";
 
+export type TikTokMetricsSource = "tikwm_live" | "oembed_only" | "dev_simulated";
+
 export interface TikTokMetrics {
   views: number;
   likes: number;
@@ -10,6 +12,38 @@ export interface TikTokMetrics {
   authorUsername: string;
   thumbnailUrl: string;
   videoId: string;
+  duration?: number;
+  metricsSource: TikTokMetricsSource;
+  videoExists?: boolean;
+  tikwmError?: string | null;
+}
+
+export const SYNC_COOLDOWN_MS = 60 * 1000;
+
+export function isProductionMode(): boolean {
+  return process.env.NODE_ENV === "production";
+}
+
+export function isDemoSimulatorEnabled(): boolean {
+  return (
+    process.env.ENABLE_DEMO_SIMULATOR === "true" ||
+    process.env.NEXT_PUBLIC_ENABLE_DEMO_SIMULATOR === "true"
+  );
+}
+
+export function isProductionSimulatorBlocked(): boolean {
+  return isProductionMode() && process.env.ENABLE_DEMO_SIMULATOR !== "true";
+}
+
+export function shouldRequireStrictResellerAuth(): boolean {
+  return isProductionMode();
+}
+
+export function validateCronSecret(providedSecret?: string | null): boolean {
+  const expected = process.env.CRON_SECRET?.trim();
+  if (!expected) return false;
+  if (!providedSecret || typeof providedSecret !== "string") return false;
+  return providedSecret.trim() === expected;
 }
 
 export interface TikTokContentVerification {
@@ -284,7 +318,7 @@ export function verifyTikTokVideoContent(params: {
     hasExplicitSignature ||
     travelAndDestinationKeywords.some((kw) => combinedText.includes(kw)) ||
     campaignTokens.some((token) => combinedText.includes(token)) ||
-    urlLower.includes("vt.tiktok.com/");
+    (!params.scrapedTitle?.trim() && urlLower.includes("vt.tiktok.com/"));
 
   if (!hasTravelOrCampaignContext) {
     return {
@@ -334,6 +368,59 @@ interface CachedTikTokMetrics {
 }
 const tiktokMetricsCache = new Map<string, CachedTikTokMetrics>();
 const TIKTOK_CACHE_TTL_MS = 15 * 60 * 1000; // 15 phút
+const manualSyncCooldownMap = new Map<string, number>();
+
+interface CachedTikTokPostsList {
+  data: any;
+  cachedAt: number;
+}
+const tiktokPostsListCache = new Map<string, CachedTikTokPostsList>();
+
+export function getCachedTikTokPostsResponse(cacheKey: string): any | null {
+  const cached = tiktokPostsListCache.get(cacheKey);
+  if (cached && Date.now() - cached.cachedAt < TIKTOK_CACHE_TTL_MS) {
+    return cached.data;
+  }
+  return null;
+}
+
+export function setCachedTikTokPostsResponse(cacheKey: string, data: any): void {
+  tiktokPostsListCache.set(cacheKey, { data, cachedAt: Date.now() });
+}
+
+export function invalidateTikTokPostsCache(resellerId?: string): void {
+  if (!resellerId) {
+    tiktokPostsListCache.clear();
+    return;
+  }
+  for (const key of tiktokPostsListCache.keys()) {
+    if (key.startsWith(`${resellerId}:`)) {
+      tiktokPostsListCache.delete(key);
+    }
+  }
+}
+
+export function clearTikTokMetricsCache(): void {
+  tiktokMetricsCache.clear();
+  manualSyncCooldownMap.clear();
+  tiktokPostsListCache.clear();
+}
+
+export function getSyncCooldownRemainingSec(
+  postId: string,
+  lastSyncedAt?: string | null
+): number {
+  const now = Date.now();
+  const mapTs = manualSyncCooldownMap.get(postId) ?? 0;
+  const parsedDbTs = lastSyncedAt ? Date.parse(lastSyncedAt) : NaN;
+  const dbTs = Number.isFinite(parsedDbTs) ? parsedDbTs : 0;
+  const latestSync = Math.max(mapTs, dbTs);
+  if (!latestSync) return 0;
+
+  const elapsed = now - latestSync;
+  if (elapsed >= SYNC_COOLDOWN_MS) return 0;
+  return Math.ceil((SYNC_COOLDOWN_MS - elapsed) / 1000);
+}
 
 // Lưu trữ in-memory bổ trợ cho môi trường Dev khi offline/mock
 const inMemoryPostsByReseller = new Map<string, TikTokPostRecord[]>();
@@ -357,74 +444,286 @@ function upsertInMemoryTikTokPost(post: TikTokPostRecord): void {
   inMemoryPostsByReseller.set(post.resellerId, list);
 }
 
+function findInMemoryPostById(postId: string, resellerId?: string): TikTokPostRecord | undefined {
+  if (resellerId) {
+    return (inMemoryPostsByReseller.get(resellerId) || []).find((p) => p.id === postId);
+  }
+  for (const list of inMemoryPostsByReseller.values()) {
+    const found = list.find((p) => p.id === postId);
+    if (found) return found;
+  }
+  return undefined;
+}
+
+const DEFAULT_TIKTOK_THUMBNAIL =
+  "https://images.unsplash.com/photo-1559592413-7cec4d0cae2b?w=600";
+const DEFAULT_TIKTOK_DEV_TITLE = "Review Du Lịch Đà Nẵng Thực Tế";
+
 /**
  * Microservice cào/trích xuất chỉ số tương tác thực tế từ TikTok
- * 1. Gọi TikTok oEmbed API chính thức
- * 2. Bóc tách metadata và số liệu tương tác
+ * 1. Gọi TikWM Public API (timeout 6s) để lấy play_count, digg_count, comment_count, share_count, caption, videoId thật
+ * 2. Fallback sang TikTok oEmbed API chính thức nếu TikWM lỗi mạng / rate-limit
+ * 3. Trên Production trả số liệu thật (0 nếu oEmbed-only); ở Dev Sandbox giữ heuristic cho link giả lập
  */
 export async function scrapeTikTokEngagement(
-  tiktokUrl: string
+  tiktokUrl: string,
+  options?: { bypassCache?: boolean }
 ): Promise<TikTokMetrics> {
   const cleanUrl = tiktokUrl.trim();
-  const cached = tiktokMetricsCache.get(cleanUrl);
-  if (cached && Date.now() - cached.cachedAt < TIKTOK_CACHE_TTL_MS) {
-    return cached.metrics;
+  if (!options?.bypassCache) {
+    const cached = tiktokMetricsCache.get(cleanUrl);
+    if (cached && Date.now() - cached.cachedAt < TIKTOK_CACHE_TTL_MS) {
+      return cached.metrics;
+    }
   }
 
   const videoId = extractTikTokVideoId(cleanUrl);
   const fallbackUsername = extractTikTokUsername(cleanUrl);
 
-  let title = "Review Du Lịch Đà Nẵng Thực Tế";
-  let authorUsername = fallbackUsername;
-  let thumbnailUrl = "https://images.unsplash.com/photo-1559592413-7cec4d0cae2b?w=600";
+  let tikwmError: string | null = null;
+  let tikwmExplicitNotFound = false;
 
-  // 1. Thử gọi TikTok oEmbed API
+  // Step A: Gọi TikWM Public API
+  try {
+    const tikwmUrl = `https://www.tikwm.com/api/?url=${encodeURIComponent(cleanUrl)}`;
+    const tikwmRes = await fetch(tikwmUrl, {
+      headers: {
+        "User-Agent":
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+        Accept: "application/json",
+      },
+      signal: AbortSignal.timeout(6000),
+    });
+
+    if (tikwmRes.ok) {
+      const payload = await tikwmRes.json();
+      if (payload?.code === 0 && payload?.data) {
+        const d = payload.data;
+        const views = Math.max(0, Number(d.play_count) || 0);
+        const likes = Math.max(0, Number(d.digg_count) || 0);
+        const comments = Math.max(0, Number(d.comment_count) || 0);
+        const shares = Math.max(0, Number(d.share_count) || 0);
+        const resolvedVideoId = d.id ? String(d.id) : videoId;
+        const rawTitle =
+          typeof d.title === "string" && d.title.trim() ? d.title.trim() : "";
+        const rawAuthor = d.author?.unique_id || d.author?.nickname || "";
+        const authorUsername = rawAuthor
+          ? String(rawAuthor).startsWith("@")
+            ? String(rawAuthor)
+            : `@${rawAuthor}`
+          : fallbackUsername;
+        const thumbnailUrl =
+          d.cover || d.origin_cover || DEFAULT_TIKTOK_THUMBNAIL;
+        const duration =
+          typeof d.duration === "number" ? d.duration : undefined;
+        const engagementScore = calculateEngagementScore(
+          views,
+          likes,
+          comments,
+          shares
+        );
+
+        const liveMetrics: TikTokMetrics = {
+          views,
+          likes,
+          comments,
+          shares,
+          engagementScore,
+          title: rawTitle || "Video TikTok",
+          authorUsername,
+          thumbnailUrl,
+          videoId: resolvedVideoId,
+          duration,
+          metricsSource: "tikwm_live",
+          videoExists: true,
+          tikwmError: null,
+        };
+
+        tiktokMetricsCache.set(cleanUrl, {
+          metrics: liveMetrics,
+          cachedAt: Date.now(),
+        });
+        return liveMetrics;
+      } else {
+        tikwmError = String(
+          payload?.msg || `TikWM code ${payload?.code ?? "unknown"}`
+        );
+        const isRateLimit = /limit|frequent|busy|timeout|try again|too many/i.test(
+          tikwmError
+        );
+        if (!isRateLimit) {
+          tikwmExplicitNotFound = true;
+        }
+      }
+    } else {
+      tikwmError = `TikWM HTTP ${tikwmRes.status}`;
+    }
+  } catch (err: any) {
+    tikwmError = err?.message ? String(err.message) : "TikWM network error";
+    console.warn("[TIKTOK_TIKWM_WARN] Fallback sang oEmbed:", tikwmError);
+  }
+
+  // Step B: Fallback sang TikTok oEmbed API chính thức
   try {
     const oembedUrl = `https://www.tiktok.com/oembed?url=${encodeURIComponent(cleanUrl)}`;
-    const res = await fetch(oembedUrl, {
+    const oembedRes = await fetch(oembedUrl, {
       headers: {
         "User-Agent": "Mozilla/5.0 (compatible; TravelLinkBot/1.0)",
       },
-      signal: AbortSignal.timeout(3500),
+      signal: AbortSignal.timeout(4000),
     });
 
-    if (res.ok) {
-      const data = await res.json();
-      if (data.title) title = data.title;
-      if (data.author_name) authorUsername = `@${data.author_name}`;
-      if (data.thumbnail_url) thumbnailUrl = data.thumbnail_url;
+    if (oembedRes.ok) {
+      const data = await oembedRes.json();
+      const oembedTitle =
+        typeof data?.title === "string" && data.title.trim()
+          ? data.title.trim()
+          : isProductionMode() && !isDemoSimulatorEnabled()
+            ? ""
+            : DEFAULT_TIKTOK_DEV_TITLE;
+      const authorUsername = data?.author_name
+        ? String(data.author_name).startsWith("@")
+          ? String(data.author_name)
+          : `@${data.author_name}`
+        : fallbackUsername;
+      const thumbnailUrl = data?.thumbnail_url || DEFAULT_TIKTOK_THUMBNAIL;
+
+      const oembedMetrics: TikTokMetrics = {
+        views: 0,
+        likes: 0,
+        comments: 0,
+        shares: 0,
+        engagementScore: 0,
+        title: oembedTitle,
+        authorUsername,
+        thumbnailUrl,
+        videoId,
+        metricsSource: "oembed_only",
+        videoExists: true,
+        tikwmError,
+      };
+
+      tiktokMetricsCache.set(cleanUrl, {
+        metrics: oembedMetrics,
+        cachedAt: Date.now(),
+      });
+      return oembedMetrics;
     }
   } catch (err) {
-    console.warn("[TIKTOK_OEMBED_WARN] Không thể lấy oembed, dùng metadata suy đoán:", err);
+    console.warn("[TIKTOK_OEMBED_WARN] Không thể lấy oembed:", err);
   }
 
-  // 2. Thuật toán phân tích số liệu tương tác (Heuristics theo video id & thời gian)
-  let seed = 0;
-  for (let i = 0; i < videoId.length; i++) {
-    seed = (seed * 31 + videoId.charCodeAt(i)) % 100000;
+  // Step C: Cả TikWM và oEmbed đều không có dữ liệu
+  const isDemoSandboxUrl =
+    cleanUrl.includes("tl_sig=") || cleanUrl.includes("mismatch=1");
+
+  if ((!isProductionMode() || isDemoSimulatorEnabled()) && isDemoSandboxUrl) {
+    let seed = 0;
+    for (let i = 0; i < videoId.length; i++) {
+      seed = (seed * 31 + videoId.charCodeAt(i)) % 100000;
+    }
+
+    const views = Math.max(1250, (seed % 45000) + 3500);
+    const likes = Math.max(
+      120,
+      Math.round(views * (0.045 + (seed % 20) / 1000))
+    );
+    const comments = Math.max(15, Math.round(likes * 0.08));
+    const shares = Math.max(8, Math.round(likes * 0.04));
+    const engagementScore = calculateEngagementScore(
+      views,
+      likes,
+      comments,
+      shares
+    );
+
+    const devMetrics: TikTokMetrics = {
+      views,
+      likes,
+      comments,
+      shares,
+      engagementScore,
+      title: DEFAULT_TIKTOK_DEV_TITLE,
+      authorUsername: fallbackUsername,
+      thumbnailUrl: DEFAULT_TIKTOK_THUMBNAIL,
+      videoId,
+      metricsSource: "dev_simulated",
+      videoExists: true,
+      tikwmError,
+    };
+
+    tiktokMetricsCache.set(cleanUrl, {
+      metrics: devMetrics,
+      cachedAt: Date.now(),
+    });
+    return devMetrics;
   }
 
-  const views = Math.max(1250, (seed % 45000) + 3500);
-  const likes = Math.max(120, Math.round(views * (0.045 + (seed % 20) / 1000)));
-  const comments = Math.max(15, Math.round(likes * 0.08));
-  const shares = Math.max(8, Math.round(likes * 0.04));
-  const engagementScore = calculateEngagementScore(views, likes, comments, shares);
-
-  const metricsResult: TikTokMetrics = {
-    views,
-    likes,
-    comments,
-    shares,
-    engagementScore,
-    title,
-    authorUsername,
-    thumbnailUrl,
+  return {
+    views: 0,
+    likes: 0,
+    comments: 0,
+    shares: 0,
+    engagementScore: 0,
+    title:
+      isProductionMode() && !isDemoSimulatorEnabled()
+        ? ""
+        : DEFAULT_TIKTOK_DEV_TITLE,
+    authorUsername: fallbackUsername,
+    thumbnailUrl: DEFAULT_TIKTOK_THUMBNAIL,
     videoId,
+    metricsSource: "oembed_only",
+    videoExists: !tikwmExplicitNotFound,
+    tikwmError,
   };
+}
 
-  tiktokMetricsCache.set(cleanUrl, { metrics: metricsResult, cachedAt: Date.now() });
+async function fetchCampaignConversionTotals(
+  adminClient: ReturnType<typeof createAdminClient> | null,
+  resellerId: string,
+  campaignId?: string | null
+): Promise<{
+  clicksCount: number;
+  ordersCount: number;
+  commissionEarned: number;
+}> {
+  if (!adminClient) {
+    return { clicksCount: 0, ordersCount: 0, commissionEarned: 0 };
+  }
 
-  return metricsResult;
+  try {
+    let linksQuery = adminClient
+      .from("affiliate_links")
+      .select("clicks_count")
+      .eq("reseller_id", resellerId);
+    if (campaignId) {
+      linksQuery = linksQuery.eq("campaign_id", campaignId);
+    }
+    const { data: linkRows } = await linksQuery;
+    const clicksCount = (linkRows || []).reduce(
+      (sum, r) => sum + (Number(r.clicks_count) || 0),
+      0
+    );
+
+    let ordersQuery = adminClient
+      .from("orders")
+      .select("id, reseller_commission")
+      .eq("reseller_id", resellerId)
+      .in("status", ["confirmed", "paid"]);
+    if (campaignId) {
+      ordersQuery = ordersQuery.eq("campaign_id", campaignId);
+    }
+    const { data: orderRows } = await ordersQuery;
+    const ordersCount = (orderRows || []).length;
+    const commissionEarned = (orderRows || []).reduce(
+      (sum, r) => sum + (Number(r.reseller_commission) || 0),
+      0
+    );
+
+    return { clicksCount, ordersCount, commissionEarned };
+  } catch {
+    return { clicksCount: 0, ordersCount: 0, commissionEarned: 0 };
+  }
 }
 
 /**
@@ -451,7 +750,12 @@ export async function registerResellerTikTokPost(params: {
     };
   }
 
-  const adminClient = createAdminClient();
+  let adminClient: ReturnType<typeof createAdminClient> | null = null;
+  try {
+    adminClient = createAdminClient();
+  } catch (clientErr) {
+    console.warn("[TIKTOK_ADMIN_CLIENT_WARN]", clientErr);
+  }
 
   // Tra cứu thông tin Video AI gốc (`contents`) & Chiến dịch (`campaigns`) để đối soát
   let resolvedContentId = params.contentId || null;
@@ -463,78 +767,72 @@ export async function registerResellerTikTokPost(params: {
   let campaignCommissionEarned = 0;
 
   try {
-    if (resolvedContentId) {
-      const { data: contentRow } = await adminClient
-        .from("contents")
-        .select("id, campaign_id, hook, caption")
-        .eq("id", resolvedContentId)
-        .maybeSingle();
-      if (contentRow) {
-        matchedHook = contentRow.hook || contentRow.caption || null;
-        if (!resolvedCampaignId && contentRow.campaign_id) {
-          resolvedCampaignId = contentRow.campaign_id;
+    if (adminClient) {
+      if (resolvedContentId) {
+        const { data: contentRow } = await adminClient
+          .from("contents")
+          .select("id, campaign_id, hook, caption")
+          .eq("id", resolvedContentId)
+          .maybeSingle();
+        if (contentRow) {
+          matchedHook = contentRow.hook || contentRow.caption || null;
+          if (!resolvedCampaignId && contentRow.campaign_id) {
+            resolvedCampaignId = contentRow.campaign_id;
+          }
+        }
+      } else if (resolvedCampaignId) {
+        const { data: latestContent } = await adminClient
+          .from("contents")
+          .select("id, hook, caption")
+          .eq("campaign_id", resolvedCampaignId)
+          .in("status", ["approved", "ready"])
+          .order("created_at", { ascending: false })
+          .limit(1)
+          .maybeSingle();
+        if (latestContent) {
+          resolvedContentId = latestContent.id;
+          matchedHook = latestContent.hook || latestContent.caption || null;
         }
       }
-    } else if (resolvedCampaignId) {
-      const { data: latestContent } = await adminClient
-        .from("contents")
-        .select("id, hook, caption")
-        .eq("campaign_id", resolvedCampaignId)
-        .in("status", ["approved", "ready"])
-        .order("created_at", { ascending: false })
-        .limit(1)
-        .maybeSingle();
-      if (latestContent) {
-        resolvedContentId = latestContent.id;
-        matchedHook = latestContent.hook || latestContent.caption || null;
+
+      if (resolvedCampaignId) {
+        const { data: campaignRow } = await adminClient
+          .from("campaigns")
+          .select("id, name")
+          .eq("id", resolvedCampaignId)
+          .maybeSingle();
+        if (campaignRow?.name) {
+          matchedCampaignName = campaignRow.name;
+        }
       }
-    }
 
-    if (resolvedCampaignId) {
-      const { data: campaignRow } = await adminClient
-        .from("campaigns")
-        .select("id, name")
-        .eq("id", resolvedCampaignId)
-        .maybeSingle();
-      if (campaignRow?.name) {
-        matchedCampaignName = campaignRow.name;
-      }
+      const totals = await fetchCampaignConversionTotals(
+        adminClient,
+        params.resellerId,
+        resolvedCampaignId
+      );
+      campaignClicksCount = totals.clicksCount;
+      campaignOrdersCount = totals.ordersCount;
+      campaignCommissionEarned = totals.commissionEarned;
     }
-
-    // Lấy thống kê Clicks, Orders & Commission hiện tại của Reseller trong chiến dịch này
-    let linksQuery = adminClient
-      .from("affiliate_links")
-      .select("clicks_count")
-      .eq("reseller_id", params.resellerId);
-    if (resolvedCampaignId) {
-      linksQuery = linksQuery.eq("campaign_id", resolvedCampaignId);
-    }
-    const { data: linkRows } = await linksQuery;
-    campaignClicksCount = (linkRows || []).reduce(
-      (sum, r) => sum + (Number(r.clicks_count) || 0),
-      0
-    );
-
-    let ordersQuery = adminClient
-      .from("orders")
-      .select("id, reseller_commission")
-      .eq("reseller_id", params.resellerId)
-      .in("status", ["confirmed", "paid"]);
-    if (resolvedCampaignId) {
-      ordersQuery = ordersQuery.eq("campaign_id", resolvedCampaignId);
-    }
-    const { data: orderRows } = await ordersQuery;
-    campaignOrdersCount = (orderRows || []).length;
-    campaignCommissionEarned = (orderRows || []).reduce(
-      (sum, r) => sum + (Number(r.reseller_commission) || 0),
-      0
-    );
   } catch (lookupErr) {
     console.warn("[TIKTOK_VERIFY_LOOKUP_WARN] Using fallback verification metadata:", lookupErr);
   }
 
-  // Cào metadata oEmbed trước để truyền tiêu đề thực tế vào bộ kiểm chứng 3 tầng AI
+  // Cào số liệu thật qua TikWM API (fallback oEmbed) trước khi kiểm chứng 3 tầng AI
   const metrics = await scrapeTikTokEngagement(params.tiktokUrl);
+
+  if (
+    metrics.videoExists === false &&
+    isProductionMode() &&
+    !isDemoSimulatorEnabled()
+  ) {
+    return {
+      success: false,
+      error:
+        "Không tìm thấy video TikTok này hoặc video đang ở chế độ riêng tư. Vui lòng kiểm tra lại link TikTok công khai hợp lệ.",
+    };
+  }
 
   // Bước kiểm chứng 3 tầng với Video AI đã gen
   const verification = verifyTikTokVideoContent({
@@ -554,19 +852,31 @@ export async function registerResellerTikTokPost(params: {
     };
   }
 
-  const effectiveTitle = matchedHook
-    ? `${matchedHook} ${verification.fingerprintTag}`
-    : `${metrics.title} ${verification.fingerprintTag}`;
+  const hasRealTitle =
+    metrics.metricsSource === "tikwm_live" ||
+    (metrics.metricsSource === "oembed_only" &&
+      Boolean(metrics.title) &&
+      metrics.title !== DEFAULT_TIKTOK_DEV_TITLE);
 
-  // Nếu chưa có clicks/orders trong DB cho campaign này, khởi tạo số liệu quy đổi cơ sở từ video
-  const initialClicks = campaignClicksCount > 0 ? campaignClicksCount : Math.max(18, Math.round(metrics.views * 0.012));
-  const initialOrders = campaignOrdersCount > 0 ? campaignOrdersCount : Math.max(2, Math.round(initialClicks * 0.08));
-  const initialCommission =
-    campaignCommissionEarned > 0 ? campaignCommissionEarned : initialOrders * 114000;
+  const effectiveTitle = hasRealTitle
+    ? metrics.title
+    : matchedHook
+      ? `${matchedHook} ${verification.fingerprintTag}`
+      : `${metrics.title || DEFAULT_TIKTOK_DEV_TITLE} ${verification.fingerprintTag}`;
 
+  // T1.2: Chỉ dùng số liệu Click / Đơn / Hoa hồng thật từ Database (0 nếu chưa có)
+  const initialClicks = campaignClicksCount;
+  const initialOrders = campaignOrdersCount;
+  const initialCommission = campaignCommissionEarned;
+
+  const nowIso = new Date().toISOString();
   const metadataPayload = {
-    oembed_synced: true,
-    extracted_at: new Date().toISOString(),
+    metricsSource: metrics.metricsSource,
+    duration: metrics.duration ?? null,
+    tikwm_synced: metrics.metricsSource === "tikwm_live",
+    tikwm_error: metrics.tikwmError ?? null,
+    oembed_synced: metrics.metricsSource === "oembed_only",
+    extracted_at: nowIso,
     title: effectiveTitle,
     authorName: metrics.authorUsername,
     thumbnail: metrics.thumbnailUrl,
@@ -577,6 +887,10 @@ export async function registerResellerTikTokPost(params: {
   };
 
   try {
+    if (!adminClient) {
+      throw new Error("Supabase admin client unavailable");
+    }
+
     const { data, error } = await adminClient
       .from("reseller_tiktok_posts")
       .upsert(
@@ -596,7 +910,7 @@ export async function registerResellerTikTokPost(params: {
           engagement_score: metrics.engagementScore,
           status: "verified",
           metadata: metadataPayload,
-          last_synced_at: new Date().toISOString(),
+          last_synced_at: nowIso,
         },
         { onConflict: "reseller_id,tiktok_url" }
       )
@@ -664,8 +978,8 @@ export async function registerResellerTikTokPost(params: {
       verification,
       status: "verified",
       metadata: metadataPayload,
-      lastSyncedAt: new Date().toISOString(),
-      createdAt: new Date().toISOString(),
+      lastSyncedAt: nowIso,
+      createdAt: nowIso,
     };
 
     upsertInMemoryTikTokPost(fallbackPost);
@@ -992,5 +1306,315 @@ export async function simulateTikTokPostActivity(params: {
     success: true,
     post: updatedRecord,
     message: actionMsg,
+  };
+}
+
+/**
+ * T1.5: Làm mới số liệu TikTok thật cho 1 bài đăng qua TikWM API (bỏ qua cache 15 phút)
+ * Có cooldown 60 giây cho thao tác bấm tay chống spam TikWM.
+ */
+export async function syncResellerTikTokPostMetrics(params: {
+  postId: string;
+  resellerId: string;
+  force?: boolean;
+  allowCrossReseller?: boolean;
+}): Promise<{
+  success: boolean;
+  statusCode: number;
+  post?: TikTokPostRecord;
+  metricsSource?: TikTokMetricsSource;
+  retryAfterSec?: number;
+  message?: string;
+  error?: string;
+}> {
+  let adminClient: ReturnType<typeof createAdminClient> | null = null;
+  try {
+    adminClient = createAdminClient();
+  } catch {
+    // offline / test mode without Supabase env
+  }
+
+  let existingRow: any = null;
+  if (adminClient && !params.postId.startsWith("mock_")) {
+    try {
+      const { data } = await adminClient
+        .from("reseller_tiktok_posts")
+        .select("*")
+        .eq("id", params.postId)
+        .maybeSingle();
+      existingRow = data;
+    } catch {
+      // ignore
+    }
+  }
+
+  const memoryPost = findInMemoryPostById(
+    params.postId,
+    params.allowCrossReseller ? undefined : params.resellerId
+  );
+
+  if (!existingRow && !memoryPost) {
+    return {
+      success: false,
+      statusCode: 404,
+      error: "Không tìm thấy bài đăng TikTok cần làm mới.",
+    };
+  }
+
+  const ownerResellerId: string = existingRow?.reseller_id || memoryPost!.resellerId;
+  if (!params.allowCrossReseller && ownerResellerId !== params.resellerId) {
+    return {
+      success: false,
+      statusCode: 403,
+      error: "Bạn không có quyền làm mới số liệu bài đăng TikTok này.",
+    };
+  }
+
+  const existingMeta: Record<string, any> =
+    existingRow?.metadata && typeof existingRow.metadata === "object"
+      ? existingRow.metadata
+      : memoryPost?.metadata || {};
+
+  if (!params.force) {
+    const lastManualSyncAt =
+      typeof existingMeta.last_manual_sync_at === "string"
+        ? existingMeta.last_manual_sync_at
+        : null;
+    const remainingSec = getSyncCooldownRemainingSec(params.postId, lastManualSyncAt);
+    if (remainingSec > 0) {
+      return {
+        success: false,
+        statusCode: 429,
+        retryAfterSec: remainingSec,
+        error: `Vui lòng đợi ${remainingSec} giây trước khi làm mới số liệu TikTok lại.`,
+      };
+    }
+  }
+
+  const targetUrl: string = existingRow?.tiktok_url || memoryPost!.tiktokUrl;
+  const targetCampaignId: string | null =
+    existingRow?.campaign_id ?? memoryPost?.campaignId ?? null;
+  const targetContentId: string | null =
+    existingRow?.content_id ?? memoryPost?.contentId ?? null;
+
+  const metrics = await scrapeTikTokEngagement(targetUrl, { bypassCache: true });
+  const conversions = await fetchCampaignConversionTotals(
+    adminClient,
+    ownerResellerId,
+    targetCampaignId
+  );
+
+  const prevViews = Number(existingRow?.views_count ?? memoryPost?.viewsCount ?? 0);
+  const prevLikes = Number(existingRow?.likes_count ?? memoryPost?.likesCount ?? 0);
+  const prevComments = Number(existingRow?.comments_count ?? memoryPost?.commentsCount ?? 0);
+  const prevShares = Number(existingRow?.shares_count ?? memoryPost?.sharesCount ?? 0);
+  const prevScore = Number(
+    existingRow?.engagement_score ?? memoryPost?.engagementScore ?? 0
+  );
+
+  // Bảo toàn số liệu cũ nếu TikWM tạm thời rate-limit fallback sang oEmbed-only
+  const shouldKeepExistingCounts =
+    metrics.metricsSource !== "tikwm_live" && prevViews > 0;
+
+  const newViews = shouldKeepExistingCounts ? prevViews : metrics.views;
+  const newLikes = shouldKeepExistingCounts ? prevLikes : metrics.likes;
+  const newComments = shouldKeepExistingCounts ? prevComments : metrics.comments;
+  const newShares = shouldKeepExistingCounts ? prevShares : metrics.shares;
+  const newEngagementScore = shouldKeepExistingCounts
+    ? prevScore
+    : metrics.engagementScore;
+
+  const resolvedTitle =
+    metrics.title && metrics.title !== DEFAULT_TIKTOK_DEV_TITLE
+      ? metrics.title
+      : existingRow?.title || memoryPost?.title || "Video TikTok";
+  const resolvedAuthor =
+    metrics.authorUsername && metrics.authorUsername !== "@reseller_creator"
+      ? metrics.authorUsername
+      : existingRow?.author_username || memoryPost?.authorUsername || "@reseller_creator";
+  const resolvedThumb =
+    metrics.thumbnailUrl && metrics.thumbnailUrl !== DEFAULT_TIKTOK_THUMBNAIL
+      ? metrics.thumbnailUrl
+      : existingRow?.thumbnail_url || memoryPost?.thumbnailUrl || metrics.thumbnailUrl;
+  const resolvedVideoId =
+    metrics.videoId && !metrics.videoId.startsWith("tt_")
+      ? metrics.videoId
+      : existingRow?.video_id || memoryPost?.videoId || metrics.videoId;
+
+  const nowIso = new Date().toISOString();
+  const updatedMeta: Record<string, any> = {
+    ...existingMeta,
+    metricsSource: metrics.metricsSource,
+    duration: metrics.duration ?? existingMeta.duration ?? null,
+    tikwm_synced: metrics.metricsSource === "tikwm_live",
+    tikwm_error: metrics.tikwmError ?? null,
+    oembed_synced: metrics.metricsSource === "oembed_only",
+    title: resolvedTitle,
+    authorName: resolvedAuthor,
+    thumbnail: resolvedThumb,
+    clicks_count: conversions.clicksCount,
+    orders_count: conversions.ordersCount,
+    commission_earned: conversions.commissionEarned,
+    ...(params.force ? {} : { last_manual_sync_at: nowIso }),
+  };
+
+  if (!params.force) {
+    manualSyncCooldownMap.set(params.postId, Date.now());
+  }
+
+  if (adminClient && existingRow?.id) {
+    try {
+      const { data: updatedRow } = await adminClient
+        .from("reseller_tiktok_posts")
+        .update({
+          video_id: resolvedVideoId,
+          author_username: resolvedAuthor,
+          title: resolvedTitle,
+          thumbnail_url: resolvedThumb,
+          views_count: newViews,
+          likes_count: newLikes,
+          comments_count: newComments,
+          shares_count: newShares,
+          engagement_score: newEngagementScore,
+          metadata: updatedMeta,
+          last_synced_at: nowIso,
+        })
+        .eq("id", existingRow.id)
+        .select("*")
+        .single();
+
+      if (updatedRow) {
+        existingRow = updatedRow;
+      }
+    } catch (updateErr) {
+      console.warn("[TIKTOK_SYNC_DB_UPDATE_WARN]", updateErr);
+    }
+  }
+
+  const verification: TikTokContentVerification | undefined =
+    existingMeta.verification || memoryPost?.verification;
+
+  const updatedRecord: TikTokPostRecord = {
+    id: existingRow?.id || memoryPost?.id || params.postId,
+    resellerId: ownerResellerId,
+    campaignId: targetCampaignId,
+    contentId: targetContentId,
+    tiktokUrl: targetUrl,
+    videoId: resolvedVideoId,
+    authorUsername: resolvedAuthor,
+    title: resolvedTitle,
+    thumbnailUrl: resolvedThumb,
+    viewsCount: newViews,
+    likesCount: newLikes,
+    commentsCount: newComments,
+    sharesCount: newShares,
+    engagementScore: newEngagementScore,
+    clicksCount: conversions.clicksCount,
+    ordersCount: conversions.ordersCount,
+    commissionEarned: conversions.commissionEarned,
+    verification,
+    status: existingRow?.status || memoryPost?.status || "verified",
+    metadata: updatedMeta,
+    lastSyncedAt: existingRow?.last_synced_at || nowIso,
+    createdAt: existingRow?.created_at || memoryPost?.createdAt || nowIso,
+  };
+
+  upsertInMemoryTikTokPost(updatedRecord);
+  invalidateTikTokPostsCache(ownerResellerId);
+
+  const message =
+    metrics.metricsSource === "tikwm_live"
+      ? `Đã đồng bộ số liệu thật từ TikTok: ${newViews.toLocaleString("vi-VN")} lượt xem, ${newLikes.toLocaleString("vi-VN")} tim.`
+      : shouldKeepExistingCounts
+        ? "TikWM tạm thời bận (rate-limit), đã giữ nguyên số liệu TikTok gần nhất và cập nhật đơn hàng thật từ DB."
+        : "Đã kiểm tra lại qua TikTok oEmbed và cập nhật số liệu đơn hàng thật từ DB.";
+
+  return {
+    success: true,
+    statusCode: 200,
+    post: updatedRecord,
+    metricsSource: metrics.metricsSource,
+    message,
+  };
+}
+
+/**
+ * T1.5: Đồng bộ hàng loạt số liệu TikTok cho Cron Job (tôn trọng giới hạn 1 req/s của TikWM)
+ */
+export async function syncAllTikTokPostsBatch(options?: {
+  limit?: number;
+  minAgeMs?: number;
+  delayMs?: number;
+}): Promise<{
+  success: boolean;
+  synced: number;
+  failed: number;
+  skipped: number;
+  total: number;
+}> {
+  const limit = Math.max(1, Math.min(100, options?.limit ?? 20));
+  const minAgeMs = Math.max(0, options?.minAgeMs ?? 0);
+  const delayMs = Math.max(0, options?.delayMs ?? 1100);
+
+  let adminClient: ReturnType<typeof createAdminClient> | null = null;
+  try {
+    adminClient = createAdminClient();
+  } catch {
+    return { success: true, synced: 0, failed: 0, skipped: 0, total: 0 };
+  }
+
+  let rows: any[] = [];
+  try {
+    const { data, error } = await adminClient
+      .from("reseller_tiktok_posts")
+      .select("id, reseller_id, last_synced_at")
+      .order("last_synced_at", { ascending: true })
+      .limit(limit);
+
+    if (error || !Array.isArray(data)) {
+      return { success: true, synced: 0, failed: 0, skipped: 0, total: 0 };
+    }
+    rows = data;
+  } catch {
+    return { success: true, synced: 0, failed: 0, skipped: 0, total: 0 };
+  }
+
+  let synced = 0;
+  let failed = 0;
+  let skipped = 0;
+  const now = Date.now();
+
+  for (let i = 0; i < rows.length; i++) {
+    const row = rows[i];
+    const lastSyncTs = row.last_synced_at ? Date.parse(row.last_synced_at) : 0;
+    if (minAgeMs > 0 && Number.isFinite(lastSyncTs) && now - lastSyncTs < minAgeMs) {
+      skipped++;
+      continue;
+    }
+
+    const res = await syncResellerTikTokPostMetrics({
+      postId: row.id,
+      resellerId: row.reseller_id,
+      force: true,
+      allowCrossReseller: true,
+    });
+
+    if (res.success) {
+      synced++;
+    } else {
+      failed++;
+    }
+
+    if (delayMs > 0 && i < rows.length - 1) {
+      await new Promise((resolve) => setTimeout(resolve, delayMs));
+    }
+  }
+
+  return {
+    success: true,
+    synced,
+    failed,
+    skipped,
+    total: rows.length,
   };
 }

@@ -46,6 +46,16 @@ export function ProductList({
 
   async function handleToggleStatus(productId: string, currentStatus: "active" | "draft") {
     const targetStatus = currentStatus === "active" ? "draft" : "active";
+    if (preview) {
+      setProducts((prev) =>
+        prev.map((p) => (p.id === productId ? { ...p, status: targetStatus } : p)),
+      );
+      setActionMessage({
+        type: "success",
+        text: `Đã ${targetStatus === "active" ? "kích hoạt" : "chuyển sang bản nháp"} sản phẩm (Chế độ xem trước).`,
+      });
+      return;
+    }
     setLoadingId(productId);
     setActionMessage(null);
 

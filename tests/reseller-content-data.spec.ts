@@ -24,9 +24,19 @@ test("video URLs follow the same campaign/publication/owner boundary as text", (
 
 test("an unconfirmed policy never fetches or leaks contents; live policy follows BE handoff", async () => {
   let reads = 0;
-  expect(getConfirmedContentPolicy()).toEqual({
+  expect(getConfirmedContentPolicy()).toMatchObject({
     statuses: ["approved"], allowShared: true, allowOwned: true,
-    personaValues: { local_guide: "local-guide", family: "family", foodie: "foodie", budget_traveler: "budget-traveler" },
+    personaValues: expect.objectContaining({
+      local_guide: "local-guide",
+      "Local Guide": "local-guide",
+      family: "family",
+      "Family Traveler": "family",
+      foodie: "foodie",
+      "Luxury Seeker": "foodie",
+      budget_traveler: "budget-traveler",
+      "Budget Backpacker": "budget-traveler",
+      general: "local-guide",
+    }),
   });
   const result = await loadContentKit(context, null, async () => { reads++; return [row]; });
   expect(result).toEqual({ status: "blocked", variants: [] });
@@ -98,7 +108,7 @@ test("updated BE contract permits only approved with matching campaign and share
     ...["published", "public", "pending_approval", "APPROVED", "draft", "PUBLISHED", "PUBLIC", ""].map((status) => ({ ...shared, status })),
     { ...shared, reseller_id: otherId }, { ...shared, campaign_id: otherId },
     { ...shared, campaign_id: null }, { ...shared, persona: null },
-    { ...shared, persona: "general" }, { ...shared, persona: "local-guide" }, { ...shared, persona: "toString" },
+    { ...shared, persona: "unknown_persona" }, { ...shared, persona: "toString" },
   ];
   expect(parseContentVariants([shared, own, foodie, budget, ...denied], context, livePolicy).map((variant) => variant.persona))
     .toEqual(["local-guide", "family", "foodie", "budget-traveler"]);

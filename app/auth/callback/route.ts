@@ -3,26 +3,71 @@ import { createClient } from "@/src/lib/supabase/server";
 import { cookies } from "next/headers";
 import { resolveLoginDestination } from "@/src/lib/portal-access";
 import { createPortalAccessSource } from "@/src/lib/portal-access-source";
+import { ensureUserPortalProfile } from "@/app/actions/auth";
 
 export async function GET(request: Request) {
   const { searchParams, origin } = new URL(request.url);
-  
-  // Code dùng để xác thực email hoặc OAuth
+
+  // Code dùng để xác thực email hoặc OAuth (PKCE)
   const code = searchParams.get("code");
   // Route redirect tới sau khi xác thực thành công
   const next = searchParams.get("next");
+  // Vai trò được chọn trước khi chuyển sang OAuth (merchant | reseller | admin)
+  const role = searchParams.get("role");
+  // Lỗi trả về trực tiếp từ OAuth Provider / Supabase GoTrue
+  const oauthError = searchParams.get("error");
+  const oauthErrorDescription = searchParams.get("error_description") || "";
+
+  const buildLoginErrorUrl = (errorKey: string) => {
+    const loginUrl = new URL("/login", origin);
+    loginUrl.searchParams.set("error", errorKey);
+    if (next) loginUrl.searchParams.set("next", next);
+    if (role) loginUrl.searchParams.set("role", role);
+    return loginUrl.toString();
+  };
+
+  if (oauthError) {
+    const isProviderDisabled =
+      /unsupported provider|provider is not enabled/i.test(
+        oauthErrorDescription,
+      ) || oauthError === "unsupported_provider";
+    const isAccessDenied = oauthError === "access_denied";
+
+    return NextResponse.redirect(
+      buildLoginErrorUrl(
+        isProviderDisabled
+          ? "oauth-provider-disabled"
+          : isAccessDenied
+            ? "oauth-access-denied"
+            : "auth-callback-failed",
+      ),
+    );
+  }
 
   if (code) {
     const supabase = createClient(await cookies());
     const { error } = await supabase.auth.exchangeCodeForSession(code);
-    
+
     if (!error) {
-      const destination = await resolveLoginDestination(createPortalAccessSource(supabase), next);
-      if (destination.status === "redirect") return NextResponse.redirect(new URL(destination.path, origin));
-      return NextResponse.redirect(`${origin}/login?error=portal-access-unavailable`);
+      // Tự động khởi tạo hồ sơ Doanh nghiệp / Cộng tác viên / Quản trị viên cho người dùng OAuth lần đầu
+      await ensureUserPortalProfile(supabase, {
+        requestedRole: role,
+        requestedNext: next,
+      });
+
+      const destination = await resolveLoginDestination(
+        createPortalAccessSource(supabase),
+        next,
+      );
+      if (destination.status === "redirect") {
+        return NextResponse.redirect(new URL(destination.path, origin));
+      }
+      return NextResponse.redirect(
+        buildLoginErrorUrl("portal-access-unavailable"),
+      );
     }
   }
 
-  // Nếu có lỗi xác thực hoặc không có code, chuyển về trang lỗi (hoặc trang đăng nhập)
-  return NextResponse.redirect(`${origin}/login?error=auth-callback-failed`);
+  // Nếu có lỗi xác thực hoặc không có code, chuyển về trang đăng nhập kèm mã lỗi rõ ràng
+  return NextResponse.redirect(buildLoginErrorUrl("auth-callback-failed"));
 }

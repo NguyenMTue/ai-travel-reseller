@@ -41,8 +41,19 @@ export interface ComposeHybridVideoInput {
  * Khắc phục triệt để lỗi Next.js Webpack/Turbopack biến __dirname thành \ROOT\node_modules\...
  */
 export function getResolvedFFmpegPath(): string {
-  if (process.env.FFMPEG_PATH && existsSync(process.env.FFMPEG_PATH)) {
-    return process.env.FFMPEG_PATH;
+  const envFfmpeg = process.env.FFMPEG_PATH?.trim();
+  if (envFfmpeg && existsSync(envFfmpeg)) {
+    return envFfmpeg;
+  }
+
+  // Trên Linux/Docker ưu tiên binary hệ thống (đã build kèm libfreetype & font tiếng Việt)
+  if (process.platform !== "win32") {
+    if (existsSync("/usr/bin/ffmpeg")) {
+      return "/usr/bin/ffmpeg";
+    }
+    if (existsSync("/usr/local/bin/ffmpeg")) {
+      return "/usr/local/bin/ffmpeg";
+    }
   }
 
   const localBinary = path.join(
@@ -573,6 +584,11 @@ export function buildSafeZoneDynamicSubtitleFilters(
  * Mặc định ưu tiên font ĐẬM hiện đại (Segoe UI Bold / Arial Bold / DejaVuSans Bold) để chữ nổi bật trên nền video 9:16.
  */
 export function getSystemFontPath(preferBold = true): string {
+  const envFont = process.env.VIDEO_FONT_PATH?.trim();
+  if (envFont && existsSync(envFont)) {
+    return process.platform === "win32" ? envFont.replace(/:/g, "\\:") : envFont;
+  }
+
   if (process.platform === "win32") {
     if (preferBold) {
       if (existsSync("C:/Windows/Fonts/segoeuib.ttf")) {
@@ -587,10 +603,31 @@ export function getSystemFontPath(preferBold = true): string {
     }
     return "C\\:/Windows/Fonts/arial.ttf";
   }
-  if (preferBold && existsSync("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf")) {
-    return "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf";
+
+  const boldCandidates = [
+    "/usr/share/fonts/truetype/noto/NotoSans-Bold.ttf",
+    "/usr/share/fonts/opentype/noto/NotoSans-Bold.ttf",
+    "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+    "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf",
+  ];
+  const regularCandidates = [
+    "/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf",
+    "/usr/share/fonts/opentype/noto/NotoSans-Regular.ttf",
+    "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+    "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
+  ];
+
+  const candidates = preferBold
+    ? [...boldCandidates, ...regularCandidates]
+    : [...regularCandidates, ...boldCandidates];
+
+  for (const candidate of candidates) {
+    if (existsSync(candidate)) {
+      return candidate;
+    }
   }
-  return "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf";
+
+  return "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf";
 }
 
 /**

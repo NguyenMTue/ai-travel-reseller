@@ -19,7 +19,7 @@ const sampleContents: MerchantContentItem[] = [
     caption:
       "✨ Đưa cả gia đình lên đỉnh Bà Nà mùa này đẹp xuất sắc! Không gian Pháp cổ kính, buffet Á-Âu phong phú và khí hậu mát lạnh dễ chịu. Đặt vé hôm nay nhận ngay ưu đãi 15% cho nhóm từ 3 người lớn kèm miễn phí vé cho trẻ dưới 1m! 👉 Nhấp vào liên kết để nhận mã ưu đãi chính thức.",
     cta: "Nhấp link nhận mã ưu đãi vé Bà Nà Hills",
-    video_url: "https://ykfosnwbgphlwpufnxrd.supabase.co/storage/v1/object/public/campaign-videos/banahills-remediated-master.mp4",
+    video_url: "/campaign-videos/banahills-remediated.mp4",
     status: "pending_approval",
     created_at: new Date().toISOString(),
   },

@@ -12,13 +12,18 @@ import {
   Search,
   Sparkles,
   Tag,
+  Upload,
   Zap,
 } from "lucide-react";
 import { Button } from "@/src/components/ui/button";
 import { MediaCard as Card, MediaCardGrid as Grid } from "./media-card";
 import { VideoGuidelinesModal as Guidelines } from "./video-guidelines-modal";
 import { VideoPostingTipsModal } from "./video-posting-tips-modal";
-import { VideoGenerateModal, type CampaignOption } from "./video-generate-modal";
+import {
+  VideoGenerateModal,
+  type CampaignOption,
+  type VideoCreationOption,
+} from "./video-generate-modal";
 import {
   initialLibraryQuery,
   readLibrary,
@@ -119,6 +124,8 @@ function LibraryRead({
   const [selected, setSelected] = useState<LibraryItem | null>(null);
   const [guide, setGuide] = useState(false);
   const [generateOpen, setGenerateOpen] = useState(false);
+  const [generateInitialOption, setGenerateInitialOption] =
+    useState<VideoCreationOption>("ai_engine");
   const [tipsOpen, setTipsOpen] = useState(false);
 
   // Danh sách ID các ảnh được Merchant chọn theo thứ tự ưu tiên
@@ -349,14 +356,27 @@ function LibraryRead({
               </div>
             </div>
 
-            <div className={styles.campaignHeroAction}>
+            <div className={`${styles.campaignHeroAction} flex flex-wrap items-center gap-2`}>
               <Button
                 variant="default"
-                onClick={() => setGenerateOpen(true)}
+                onClick={() => {
+                  setGenerateInitialOption("ai_engine");
+                  setGenerateOpen(true);
+                }}
                 className={styles.generateCampaignBtn}
               >
                 <Sparkles size={18} aria-hidden="true" />
                 Tạo Video AI ({selectedIds.length > 0 ? `${selectedIds.length} ảnh đã chọn` : "Tự động chọn"})
+              </Button>
+              <Button
+                variant="outline"
+                onClick={() => {
+                  setGenerateInitialOption("merchant_upload");
+                  setGenerateOpen(true);
+                }}
+              >
+                <Upload size={16} aria-hidden="true" />
+                Tải Video có sẵn & Sinh Caption AI
               </Button>
             </div>
           </div>
@@ -402,6 +422,17 @@ function LibraryRead({
           </p>
         </div>
         <div className={styles.libraryToolbar}>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              setGenerateInitialOption("merchant_upload");
+              setGenerateOpen(true);
+            }}
+          >
+            <Upload size={15} aria-hidden="true" />
+            Tải Video có sẵn & Sinh Caption AI
+          </Button>
           {result.status === "ready" && result.data.items.length > 0 && (
             <Button variant="outline" size="sm" onClick={handleSelectRecommended}>
               <Layers size={15} aria-hidden="true" />
@@ -662,14 +693,16 @@ function LibraryRead({
         selectedItemIds={selectedIds}
         selectedItems={
           result.status === "ready"
-            ? selectedIds
+            ? (selectedIds
                 .map((id) => result.data.items.find((item) => item.id === id))
-                .filter(Boolean) as LibraryItem[]
+                .filter(Boolean) as LibraryItem[])
             : []
         }
         selectedCampaign={selectedCampaign}
+        initialCampaigns={campaigns}
         totalAssetsCount={totalAssets}
         merchantId={merchantId}
+        initialCreationOption={generateInitialOption}
       />
     </>
   );

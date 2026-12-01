@@ -738,35 +738,48 @@ export async function generateMerchantCampaignVideo(
         .replace(/^-|-$/g, "");
       const filename = `${slug || "campaign-video"}-${timestamp}.mp4`;
 
-      let localVideoUrl = "";
+      // T2.3: Ưu tiên đẩy lên Supabase Storage bucket `campaign-videos` để bền vững trên Cloud/Docker;
+      // chỉ lưu bản sao public/videos/ ở Dev hoặc làm fallback nếu Storage lỗi (không crash nếu read-only).
       try {
-        const publicVideosDir = path.join(process.cwd(), "public", "videos");
-        await fs.mkdir(publicVideosDir, { recursive: true });
-        const localFilePath = path.join(publicVideosDir, filename);
-        await fs.writeFile(localFilePath, finalBuffer);
-        localVideoUrl = `/videos/${filename}`;
-        console.log(
-          `[Video Service] Đã lưu bản sao video cục bộ (${(finalBuffer.length / 1024 / 1024).toFixed(2)} MB) tại: ${localVideoUrl}`
-        );
-      } catch (localErr: any) {
-        console.warn("[Video Service] Không thể lưu bản sao video cục bộ:", localErr?.message);
+        if (client.storage && typeof client.storage.from === "function") {
+          const { error: uploadError } = await client.storage
+            .from("campaign-videos")
+            .upload(filename, finalBuffer, {
+              contentType: "video/mp4",
+              upsert: true,
+            });
+
+          if (!uploadError) {
+            const { data: publicUrlData } = client.storage
+              .from("campaign-videos")
+              .getPublicUrl(filename);
+            if (publicUrlData?.publicUrl) {
+              finalVideoUrl = publicUrlData.publicUrl;
+            }
+          } else {
+            console.error("Supabase Storage upload error:", uploadError.message);
+          }
+        }
+      } catch (storageErr: any) {
+        console.error("Supabase Storage upload exception:", storageErr?.message || storageErr);
       }
 
-      const { error: uploadError } = await client.storage
-        .from("campaign-videos")
-        .upload(filename, finalBuffer, {
-          contentType: "video/mp4",
-          upsert: true,
-        });
+      if (process.env.NODE_ENV !== "production" || !finalVideoUrl) {
+        let localVideoUrl = "";
+        try {
+          const publicVideosDir = path.join(process.cwd(), "public", "videos");
+          await fs.mkdir(publicVideosDir, { recursive: true });
+          const localFilePath = path.join(publicVideosDir, filename);
+          await fs.writeFile(localFilePath, finalBuffer);
+          localVideoUrl = `/videos/${filename}`;
+          console.log(
+            `[Video Service] Đã lưu bản sao video cục bộ (${(finalBuffer.length / 1024 / 1024).toFixed(2)} MB) tại: ${localVideoUrl}`
+          );
+        } catch (localErr: any) {
+          console.warn("[Video Service] Không thể lưu bản sao video cục bộ:", localErr?.message);
+        }
 
-      if (!uploadError) {
-        const { data: publicUrlData } = client.storage
-          .from("campaign-videos")
-          .getPublicUrl(filename);
-        finalVideoUrl = publicUrlData.publicUrl;
-      } else {
-        console.error("Supabase Storage upload error:", uploadError.message);
-        if (localVideoUrl) {
+        if (!finalVideoUrl && localVideoUrl) {
           finalVideoUrl = localVideoUrl;
           console.log(
             `[Video Service] Chuyển sang phát trực tiếp từ file video cục bộ: ${finalVideoUrl}`

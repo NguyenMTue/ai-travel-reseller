@@ -1,13 +1,20 @@
 "use client";
 
 import { useState } from "react";
-import { Check, CheckCircle2, Clock, Copy, Edit3, Film, SlidersHorizontal, Sparkles, X, XCircle } from "lucide-react";
+import { Check, CheckCircle2, Clock, Copy, Edit3, Film, SlidersHorizontal, Sparkles, Upload, X, XCircle } from "lucide-react";
 import {
   type MerchantContentItem,
   type MerchantContentsSummary,
   getPersonaInfo,
   getContentStatusBadge,
 } from "@/src/lib/merchant/content-schema";
+import { getVideoSourceBadgeLabel, isMerchantUploadedVideo } from "@/src/lib/reseller/content-kit";
+import {
+  VideoGenerateModal,
+  type CampaignOption,
+  type GeneratedVideoData,
+  type VideoCreationOption,
+} from "./video-generate-modal";
 import styles from "./content-approval-list.module.css";
 
 export interface ContentApprovalListProps {
@@ -64,6 +71,61 @@ export function ContentApprovalList({
   const [notification, setNotification] = useState<{ type: "success" | "error"; text: string } | null>(null);
   const [editingItem, setEditingItem] = useState<MerchantContentItem | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [generateModalOpen, setGenerateModalOpen] = useState(false);
+  const [generateModalOption, setGenerateModalOption] =
+    useState<VideoCreationOption>("merchant_upload");
+
+  const modalCampaignOptions: CampaignOption[] = campaigns.map((c) => {
+    const matchedContent = contents.find((item) => item.campaign_id === c.id);
+    return {
+      id: c.id,
+      name: c.title,
+      productId: matchedContent?.product_id || c.id,
+      productName: matchedContent?.product_name || c.title,
+      productSalePrice: null,
+    };
+  });
+
+  function handleVideoContentCreated(created: GeneratedVideoData) {
+    const matchedCampaign = campaigns.find((c) => c.id === created.campaign_id);
+    const newItem: MerchantContentItem = {
+      id: created.content_id,
+      campaign_id: created.campaign_id,
+      campaign_title:
+        matchedCampaign?.title ||
+        "Chiến dịch #" + String(created.campaign_id).slice(0, 8),
+      product_id: created.product_id,
+      persona: created.persona || "local_guide",
+      hook: created.hook,
+      script: created.script,
+      caption: created.caption,
+      cta: created.cta,
+      video_url: created.video_url,
+      status: created.status || "ready",
+      created_at: created.created_at || new Date().toISOString(),
+    };
+
+    setContents((prev) => [newItem, ...prev.filter((i) => i.id !== newItem.id)]);
+    setSummary((prev) => ({
+      ...prev,
+      total: prev.total + 1,
+      approved_count:
+        newItem.status === "approved"
+          ? prev.approved_count + 1
+          : prev.approved_count,
+      pending_count:
+        newItem.status !== "approved"
+          ? prev.pending_count + 1
+          : prev.pending_count,
+    }));
+    setNotification({
+      type: "success",
+      text:
+        newItem.status === "approved"
+          ? "Đã tải video doanh nghiệp, sinh bộ Hook/Caption/Script/CTA và phê duyệt ngay cho Reseller!"
+          : "Đã tạo video & bộ nội dung AI mới, sẵn sàng kiểm duyệt!",
+    });
+  }
 
   // Edit form state
   const [editHook, setEditHook] = useState("");
@@ -260,12 +322,39 @@ export function ContentApprovalList({
     <div className={styles.shell}>
       <div className={styles.main}>
         <section className={styles.heading}>
-          <p className="eyebrow">AI CONTENT FACTORY · APPROVAL PORTAL</p>
-          <h1>Kiểm duyệt & Phê duyệt Nội dung AI</h1>
-          <p>
-            Xem trước kịch bản, lời thoại, bài đăng và video do AI khởi tạo. Phê duyệt để các cộng tác viên Reseller
-            ngay lập tức nhận được tài nguyên tiếp thị chuẩn xác.
-          </p>
+          <div style={{ display: "flex", flexWrap: "wrap", alignItems: "flex-start", justifyContent: "space-between", gap: "16px" }}>
+            <div>
+              <p className="eyebrow">AI CONTENT FACTORY · APPROVAL PORTAL</p>
+              <h1>Kiểm duyệt & Phê duyệt Nội dung AI</h1>
+              <p>
+                Xem trước kịch bản, lời thoại, bài đăng và video do AI khởi tạo hoặc tự tải video gốc của doanh nghiệp để AI sinh bộ Caption/Script cho Reseller.
+              </p>
+            </div>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: "10px" }}>
+              <button
+                type="button"
+                className={styles.btnApprove}
+                onClick={() => {
+                  setGenerateModalOption("merchant_upload");
+                  setGenerateModalOpen(true);
+                }}
+              >
+                <Upload size={15} />
+                Tải Video có sẵn & Sinh Caption AI
+              </button>
+              <button
+                type="button"
+                className={styles.btnEdit}
+                onClick={() => {
+                  setGenerateModalOption("ai_engine");
+                  setGenerateModalOpen(true);
+                }}
+              >
+                <Sparkles size={15} />
+                Tạo Video AI từ Tư liệu
+              </button>
+            </div>
+          </div>
         </section>
 
         {notification && (
@@ -481,7 +570,27 @@ export function ContentApprovalList({
                     </div>
 
                     <div>
-                      <div className={styles.sectionTitle}>VIDEO SÁNG TẠO AI</div>
+                      <div className={styles.sectionTitle} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px" }}>
+                        <span>VIDEO TIẾP THỊ 9:16</span>
+                        {item.video_url && (
+                          <span
+                            style={{
+                              fontSize: "11px",
+                              fontWeight: 600,
+                              padding: "2px 8px",
+                              borderRadius: "999px",
+                              background: isMerchantUploadedVideo(item.video_url, item.script)
+                                ? "#e0f2fe"
+                                : "#f3e8ff",
+                              color: isMerchantUploadedVideo(item.video_url, item.script)
+                                ? "#0369a1"
+                                : "#6b21a8",
+                            }}
+                          >
+                            {getVideoSourceBadgeLabel(item.video_url, item.script)}
+                          </span>
+                        )}
+                      </div>
                       {item.video_url ? (
                         <div className={styles.videoBox}>
                           <video
@@ -632,6 +741,14 @@ export function ContentApprovalList({
             </div>
           </div>
         )}
+
+        <VideoGenerateModal
+          isOpen={generateModalOpen}
+          onClose={() => setGenerateModalOpen(false)}
+          initialCampaigns={modalCampaignOptions}
+          initialCreationOption={generateModalOption}
+          onContentCreated={handleVideoContentCreated}
+        />
       </div>
 
       <footer style={{ padding: "24px", textAlign: "center", fontSize: "13px", color: "#64748b", borderTop: "1px solid #e2e8f0", background: "#ffffff" }}>

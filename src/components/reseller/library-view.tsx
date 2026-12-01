@@ -5,6 +5,7 @@ import Link from "next/link";
 import {
   Check,
   Copy,
+  Download,
   ExternalLink,
   Film,
   MapPin,
@@ -16,7 +17,12 @@ import {
 import { Button } from "@/src/components/ui/button";
 import { Input } from "@/src/components/ui/input";
 import { VideoPlayer } from "@/src/components/video-player";
+import { playableVideoUrl, videoFilename } from "@/src/lib/video-delivery";
 import { formatCommission } from "@/src/lib/reseller/campaign-feed";
+import {
+  getVideoSourceBadgeLabel,
+  isMerchantUploadedVideo,
+} from "@/src/lib/reseller/content-kit";
 
 export interface ResellerMediaItem {
   id: string;
@@ -39,13 +45,17 @@ export interface ResellerMediaItem {
 export function ResellerLibraryView({
   items,
   resellerId,
+  preview = false,
 }: {
   items: ResellerMediaItem[];
   resellerId: string;
+  preview?: boolean;
 }) {
   const [search, setSearch] = useState("");
   const [selectedLocation, setSelectedLocation] = useState("all");
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const campaignsPath = preview ? "/preview/reseller" : "/reseller/campaigns";
+  const detailBasePath = preview ? "/preview/reseller/campaigns" : "/reseller/campaigns";
 
   const locations = [
     "all",
@@ -93,7 +103,7 @@ export function ResellerLibraryView({
         </div>
         <div className="flex items-center gap-2">
           <Button asChild variant="outline" size="sm">
-            <Link href="/reseller/campaigns">
+            <Link href={campaignsPath}>
               <Layers3 size={15} />
               Xem danh sách chiến dịch
             </Link>
@@ -184,6 +194,23 @@ export function ResellerLibraryView({
 
               {/* Card Meta & Content Info */}
               <div className="flex flex-1 flex-col p-4 sm:p-5">
+                <div className="mb-2 flex flex-wrap items-center justify-between gap-1.5">
+                  <span
+                    className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+                      isMerchantUploadedVideo(item.videoUrl, item.script)
+                        ? "bg-sky-100 text-sky-800 border border-sky-200"
+                        : "bg-purple-100 text-purple-800 border border-purple-200"
+                    }`}
+                  >
+                    {isMerchantUploadedVideo(item.videoUrl, item.script) ? (
+                      <Film size={12} aria-hidden="true" />
+                    ) : (
+                      <Sparkles size={12} aria-hidden="true" />
+                    )}
+                    {getVideoSourceBadgeLabel(item.videoUrl, item.script)}
+                  </span>
+                </div>
+
                 <div className="flex flex-wrap items-center justify-between gap-1.5 text-xs">
                   <span className="flex items-center gap-1 text-muted-foreground font-medium">
                     <MapPin size={13} className="text-primary" />
@@ -234,9 +261,22 @@ export function ResellerLibraryView({
                 )}
 
                 {/* Card Actions */}
-                <div className="mt-auto pt-4 border-t border-border flex items-center justify-between gap-2">
-                  <Button asChild size="sm" className="w-full">
-                    <Link href={`/reseller/campaigns/${item.campaignId}`}>
+                <div className="mt-auto pt-4 border-t border-border flex flex-wrap items-center justify-between gap-2">
+                  {playableVideoUrl(item.videoUrl) && (
+                    <Button asChild size="sm" variant="outline" className="flex-1">
+                      <a
+                        href={playableVideoUrl(item.videoUrl)!}
+                        download={videoFilename(item.campaignName, item.id)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                      >
+                        <Download size={13} className="mr-1" />
+                        Tải video xuống
+                      </a>
+                    </Button>
+                  )}
+                  <Button asChild size="sm" className="flex-1">
+                    <Link href={`${detailBasePath}/${item.campaignId}`}>
                       Lấy link & Đăng bài
                       <ExternalLink size={13} className="ml-1" />
                     </Link>

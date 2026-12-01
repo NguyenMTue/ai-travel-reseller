@@ -35,6 +35,10 @@ export function CampaignList({
   const root = preview ? "/preview/merchant" : "/merchant";
 
   async function handleAutoGenerateVideo(c: MerchantCampaignListItem) {
+    if (preview) {
+      setActionMessage("Bản xem trước không gọi API tạo video thật. Vui lòng dùng tài khoản Merchant để thao tác.");
+      return;
+    }
     setGeneratingVideoId(c.id);
     setActionMessage(null);
 
@@ -81,6 +85,15 @@ export function CampaignList({
 
   async function handleToggleStatus(campaignId: string, currentStatus: string) {
     const targetStatus = currentStatus === "active" ? "paused" : "active";
+    if (preview) {
+      setCampaigns((prev) =>
+        prev.map((c) => (c.id === campaignId ? { ...c, status: targetStatus } : c))
+      );
+      setActionMessage(
+        `Đã ${targetStatus === "active" ? "kích hoạt" : "tạm dừng"} chiến dịch (Chế độ xem trước).`
+      );
+      return;
+    }
     setLoadingId(campaignId);
     setActionMessage(null);
 

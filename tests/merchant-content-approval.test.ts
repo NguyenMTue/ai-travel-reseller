@@ -10,9 +10,16 @@ import {
 import { updateMerchantContentApproval } from "../src/lib/merchant/content-approval-service.ts";
 import {
   confirmedContentPolicy,
+  getVideoSourceBadgeLabel,
+  isMerchantUploadedVideo,
   parseContentVariants,
   type ContentContext,
 } from "../src/lib/reseller/content-kit.ts";
+import {
+  generateGroundedMerchantVideoCopy,
+  normalizeMerchantVideoPersona,
+  uploadMerchantOwnVideoAndGenerateCopy,
+} from "../src/lib/merchant/video-upload-service.ts";
 
 test("CA-01: contentApprovalPatchSchema validates approval payload and constraints", () => {
   const validUuid = "11111111-1111-4111-8111-111111111111";
@@ -230,4 +237,197 @@ test("CA-05: Route files and UI components exist and are integrated", () => {
   assert.match(shell, /path: "\/contents"/, "Shared shell must expose approval navigation");
   assert.match(shell, /href=\{root \+ path\}/, "Shared shell must render route links");
   assert.match(layout, /<MerchantShell/, "Authorized Merchant layout must mount the common navigation");
+});
+
+test("CA-06: confirmedContentPolicy.personaValues maps all AI Video Engine and Merchant Upload personas for Resellers", () => {
+  const campaignId = "44444444-4444-4444-4444-111111111111";
+  const resellerId = "22222222-2222-2222-2222-111111111111";
+  const context: ContentContext = { campaignId, resellerId };
+
+  const expectedMappings: Array<[string, string]> = [
+    ["Local Guide", "local-guide"],
+    ["Family Traveler", "family"],
+    ["Budget Backpacker", "budget-traveler"],
+    ["Luxury Seeker", "foodie"],
+    ["local_guide", "local-guide"],
+    ["family", "family"],
+    ["foodie", "foodie"],
+    ["budget_traveler", "budget-traveler"],
+    ["general", "local-guide"],
+  ];
+
+  const rows = expectedMappings.map(([personaInput], idx) => ({
+    id: `11111111-1111-4111-8111-11111111110${idx}`,
+    campaign_id: campaignId,
+    reseller_id: null,
+    persona: personaInput,
+    status: "approved",
+    hook: `Hook for ${personaInput}`,
+    script: `Script for ${personaInput}`,
+    caption: `Caption for ${personaInput}`,
+    cta: "Đặt vé: [LINK_MUA_VE]",
+    video_url: "/videos/ve-cap-treo-sun-world-ba-na-hills-1795748077872.mp4",
+  }));
+
+  const variants = parseContentVariants(rows, context, confirmedContentPolicy);
+  assert.equal(variants.length, expectedMappings.length);
+  variants.forEach((v, idx) => {
+    assert.equal(v.persona, expectedMappings[idx][1]);
+  });
+});
+
+test("CA-07: Option 2 Merchant Own Video Upload auto-generates grounded Hook, Caption, Script, and CTA with [LINK_MUA_VE]", async () => {
+  const merchantId = "00000000-0000-4000-8000-000000000001";
+  const campaignId = "22222222-2222-4222-8222-222222222222";
+  const productId = "11111111-1111-4111-8111-111111111111";
+  const resellerId = "55555555-5555-4555-8555-555555555555";
+
+  assert.equal(normalizeMerchantVideoPersona("Family Traveler"), "family");
+  assert.equal(normalizeMerchantVideoPersona("Budget Backpacker"), "budget_traveler");
+  assert.equal(normalizeMerchantVideoPersona("Luxury Seeker"), "foodie");
+  assert.equal(normalizeMerchantVideoPersona("Local Guide"), "local_guide");
+
+  const copy = generateGroundedMerchantVideoCopy({
+    campaignName: "Khám Phá Bà Nà Hills Mùa Lễ Hội",
+    productName: "Vé Cáp Treo Sun World Bà Nà Hills",
+    location: "Đà Nẵng",
+    salePrice: 950000,
+    originalPrice: 1050000,
+    merchantName: "Sun World Đà Nẵng",
+    merchantPhone: "19001000",
+    persona: "local_guide",
+    authenticTips: ["Đi cáp treo trước 8h30 sáng để chụp Cầu Vàng không đông người"],
+  });
+
+  assert.ok(copy.hook.includes("Bà Nà Hills"));
+  assert.ok(copy.caption.includes("950.000đ"));
+  assert.ok(copy.caption.includes("#DaNang"));
+  assert.ok(copy.script.includes("[Video gốc Doanh nghiệp"));
+  assert.ok(copy.cta.includes("[LINK_MUA_VE]"));
+
+  let insertedRow: any = null;
+  const mockClient = {
+    from: (table: string) => {
+      if (table === "campaigns") {
+        return {
+          select: () => ({
+            eq: () => ({
+              maybeSingle: async () => ({
+                data: {
+                  id: campaignId,
+                  merchant_id: merchantId,
+                  product_id: productId,
+                  name: "Khám Phá Bà Nà Hills",
+                  target_location: "Đà Nẵng",
+                },
+                error: null,
+              }),
+            }),
+          }),
+        };
+      }
+      if (table === "products") {
+        return {
+          select: () => ({
+            eq: () => ({
+              maybeSingle: async () => ({
+                data: {
+                  id: productId,
+                  merchant_id: merchantId,
+                  name: "Vé Cáp Treo Sun World Bà Nà Hills",
+                  description: "Trọn gói cáp treo khứ hồi và tham quan Cầu Vàng",
+                  sale_price: 950000,
+                  original_price: 1050000,
+                },
+                error: null,
+              }),
+            }),
+          }),
+        };
+      }
+      if (table === "merchants") {
+        return {
+          select: () => ({
+            eq: () => ({
+              maybeSingle: async () => ({
+                data: { id: merchantId, name: "Sun World", phone: "0905123456" },
+                error: null,
+              }),
+            }),
+          }),
+        };
+      }
+      if (table === "media_references") {
+        return {
+          insert: () => ({
+            select: () => ({
+              maybeSingle: async () => ({
+                data: { id: "77777777-7777-4777-8777-777777777777" },
+                error: null,
+              }),
+            }),
+          }),
+        };
+      }
+      if (table === "contents") {
+        return {
+          insert: (payload: any) => {
+            insertedRow = {
+              id: "88888888-8888-4888-8888-888888888888",
+              created_at: new Date().toISOString(),
+              reseller_id: null,
+              ...payload,
+            };
+            return {
+              select: () => ({
+                single: async () => ({
+                  data: insertedRow,
+                  error: null,
+                }),
+              }),
+            };
+          },
+        };
+      }
+      return {} as any;
+    },
+  } as any;
+
+  const uploadRes = await uploadMerchantOwnVideoAndGenerateCopy(mockClient, merchantId, {
+    campaignId,
+    productId,
+    videoUrl: "/videos/ve-cap-treo-sun-world-ba-na-hills-1795748077872.mp4",
+    persona: "family",
+    authenticTips: ["Có thang máy và cáp treo êm ái cho ông bà và bé nhỏ"],
+    autoApprove: true,
+  });
+
+  assert.equal(uploadRes.success, true);
+  if (uploadRes.success) {
+    assert.equal(uploadRes.data.status, "approved");
+    assert.equal(uploadRes.data.persona, "family");
+    assert.ok(uploadRes.data.cta.includes("[LINK_MUA_VE]"));
+    assert.equal(
+      isMerchantUploadedVideo(uploadRes.data.video_url, uploadRes.data.script),
+      true
+    );
+    assert.equal(
+      getVideoSourceBadgeLabel(uploadRes.data.video_url, uploadRes.data.script),
+      "Video gốc Doanh nghiệp · AI Caption"
+    );
+    assert.equal(
+      getVideoSourceBadgeLabel("/videos/ai-render.mp4", "Kịch bản AI 9:16"),
+      "Video AI Tổng hợp 9:16"
+    );
+
+    // Reseller Content Kit can immediately parse and display the auto-approved Merchant video
+    const resellerVariants = parseContentVariants(
+      [insertedRow],
+      { campaignId, resellerId },
+      confirmedContentPolicy
+    );
+    assert.equal(resellerVariants.length, 1);
+    assert.equal(resellerVariants[0].persona, "family");
+    assert.equal(resellerVariants[0].videoUrl, uploadRes.data.video_url);
+  }
 });

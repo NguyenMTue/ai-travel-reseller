@@ -21,7 +21,10 @@ import {
   Coins,
   Flame,
   FlaskConical,
+  RefreshCw,
 } from "lucide-react";
+
+type TikTokMetricsSource = "tikwm_live" | "oembed_only" | "dev_simulated";
 
 interface TikTokContentVerification {
   verified: boolean;
@@ -44,6 +47,7 @@ interface TikTokPostMetadata {
   authorName?: string;
   authorUrl?: string;
   thumbnail?: string;
+  metricsSource?: TikTokMetricsSource;
   clicks_count?: number;
   orders_count?: number;
   commission_earned?: number;
@@ -65,9 +69,11 @@ interface TikTokPost {
   clicksCount: number;
   ordersCount: number;
   commissionEarned: number;
+  metricsSource?: TikTokMetricsSource;
   verification?: TikTokContentVerification;
   status?: string;
   metadata?: TikTokPostMetadata;
+  lastSyncedAt?: string;
   createdAt?: string;
 }
 
@@ -105,25 +111,37 @@ function buildClientDemoUrl(
   return `https://www.tiktok.com/@danang_travel_reviewer/video/${videoId}?tl_sig=${tag}${contentParam}`;
 }
 
+function getMetricsSourceLabel(source?: TikTokMetricsSource): string {
+  if (source === "tikwm_live") return "TikWM Live";
+  if (source === "dev_simulated") return "Dev Sandbox";
+  return "oEmbed";
+}
+
 function mapRawToTikTokPost(raw: any, fallbackUrl = ""): TikTokPost {
   const meta = raw.metadata && typeof raw.metadata === "object" ? raw.metadata : {};
   const title = String(raw.title || meta.title || "Video Review Du lịch");
   const authorUsername = String(
-    raw.authorUsername || raw.author_username || meta.authorName || "@danang_travel_reviewer"
+    raw.authorUsername || raw.author_username || meta.authorName || "@reseller_creator"
   );
   const thumbnailUrl = raw.thumbnailUrl ?? raw.thumbnail_url ?? meta.thumbnail ?? null;
   const viewsCount = Number(raw.viewsCount ?? raw.views_count ?? 0);
+  // T1.2: Không dùng công thức ước lượng giả — mặc định 0 nếu DB chưa có giao dịch thật
   const clicksCount = Number(
-    raw.clicksCount ?? raw.clicks_count ?? meta.clicks_count ?? Math.max(15, Math.round(viewsCount * 0.01))
+    raw.clicksCount ?? raw.clicks_count ?? meta.clicks_count ?? 0
   );
   const ordersCount = Number(
-    raw.ordersCount ?? raw.orders_count ?? meta.orders_count ?? Math.max(1, Math.round(clicksCount * 0.08))
+    raw.ordersCount ?? raw.orders_count ?? meta.orders_count ?? 0
   );
   const commissionEarned = Number(
-    raw.commissionEarned ?? raw.commission_earned ?? meta.commission_earned ?? ordersCount * 114000
+    raw.commissionEarned ?? raw.commission_earned ?? meta.commission_earned ?? 0
   );
+  const metricsSource: TikTokMetricsSource | undefined =
+    raw.metricsSource || meta.metricsSource || undefined;
   const verification: TikTokContentVerification | undefined =
     raw.verification || meta.verification || undefined;
+  const lastSyncedAt = String(
+    raw.lastSyncedAt || raw.last_synced_at || raw.createdAt || raw.created_at || ""
+  );
 
   return {
     id: String(raw.id || `tt-${Date.now()}`),
@@ -140,6 +158,7 @@ function mapRawToTikTokPost(raw: any, fallbackUrl = ""): TikTokPost {
     clicksCount,
     ordersCount,
     commissionEarned,
+    metricsSource,
     verification,
     status: String(raw.status || "verified"),
     metadata: {
@@ -147,11 +166,13 @@ function mapRawToTikTokPost(raw: any, fallbackUrl = ""): TikTokPost {
       title,
       authorName: authorUsername,
       thumbnail: thumbnailUrl || undefined,
+      metricsSource,
       clicks_count: clicksCount,
       orders_count: ordersCount,
       commission_earned: commissionEarned,
       verification,
     },
+    lastSyncedAt,
     createdAt: String(raw.createdAt || raw.created_at || new Date().toISOString()),
   };
 }
@@ -165,10 +186,15 @@ export function TikTokSubmissionForm({
   onPostSubmitted,
   className = "",
 }: TikTokSubmissionFormProps) {
+  const isDemoSimulatorEnabled =
+    process.env.NEXT_PUBLIC_ENABLE_DEMO_SIMULATOR === "true";
   const [url, setUrl] = useState("");
   const [loading, setLoading] = useState(false);
   const [simulatingAction, setSimulatingAction] = useState<string | null>(null);
   const [simMessage, setSimMessage] = useState<string | null>(null);
+  const [syncingPostId, setSyncingPostId] = useState<string | null>(null);
+  const [syncMessage, setSyncMessage] = useState<string | null>(null);
+  const [syncError, setSyncError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [failedVerification, setFailedVerification] = useState<TikTokContentVerification | null>(null);
   const [successPost, setSuccessPost] = useState<TikTokPost | null>(null);
@@ -209,6 +235,8 @@ export function TikTokSubmissionForm({
     setError(null);
     setFailedVerification(null);
     setSimMessage(null);
+    setSyncMessage(null);
+    setSyncError(null);
     setSuccessPost(null);
 
     const trimmedUrl = url.trim();
@@ -311,6 +339,48 @@ export function TikTokSubmissionForm({
     }
   };
 
+  const handleSyncPost = async (post: TikTokPost) => {
+    setSyncingPostId(post.id);
+    setSyncMessage(null);
+    setSyncError(null);
+
+    try {
+      const res = await fetch("/api/reseller/tiktok-posts/sync", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          postId: post.id,
+          resellerId: resellerId || null,
+        }),
+      });
+
+      const data = await res.json();
+      if (!res.ok || !data.success || !data.post) {
+        setSyncError(data.error || "Không thể làm mới số liệu TikTok lúc này.");
+        return;
+      }
+
+      const updated = mapRawToTikTokPost(
+        {
+          ...data.post,
+          metricsSource: data.metricsSource || data.post?.metricsSource,
+        },
+        post.tiktokUrl
+      );
+      setSuccessPost(updated);
+      setRecentPosts((prev) =>
+        prev.map((item) =>
+          item.id === updated.id || item.tiktokUrl === updated.tiktokUrl ? updated : item
+        )
+      );
+      setSyncMessage(data.message || "Đã làm mới số liệu TikTok thành công!");
+    } catch (err: any) {
+      setSyncError(err?.message || "Lỗi kết nối khi làm mới số liệu TikTok.");
+    } finally {
+      setSyncingPostId(null);
+    }
+  };
+
   return (
     <div
       className={`rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm transition-all md:p-6 ${className}`}
@@ -344,54 +414,60 @@ export function TikTokSubmissionForm({
         </div>
       </div>
 
-      {/* Hộp hỗ trợ Demo Môi Trường Dev (Không cần đăng TikTok thật) */}
-      <div className="mt-4 rounded-xl border border-indigo-200/80 bg-indigo-50/40 p-3.5">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2 text-xs font-semibold text-indigo-950">
-            <FlaskConical className="h-4 w-4 text-indigo-600 shrink-0" />
-            <span>Chế độ Demo Dev Sandbox (Không cần đẩy video lên TikTok thật):</span>
+      {/* Hộp hỗ trợ Demo Môi Trường Dev (Chỉ bật khi NEXT_PUBLIC_ENABLE_DEMO_SIMULATOR=true) */}
+      {isDemoSimulatorEnabled && (
+        <div className="mt-4 rounded-xl border border-indigo-200/80 bg-indigo-50/40 p-3.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-xs font-semibold text-indigo-950">
+              <FlaskConical className="h-4 w-4 text-indigo-600 shrink-0" />
+              <span>Chế độ Demo Dev Sandbox (Không cần đẩy video lên TikTok thật):</span>
+            </div>
+            <span className="text-[11px] text-indigo-700">
+              {campaignName ? `Chiến dịch: ${campaignName}` : "Chọn nhanh kịch bản kiểm thử bên dưới"}
+            </span>
           </div>
-          <span className="text-[11px] text-indigo-700">
-            {campaignName ? `Chiến dịch: ${campaignName}` : "Chọn nhanh kịch bản kiểm thử bên dưới"}
-          </span>
-        </div>
-        {contentHook && (
-          <p className="mt-1 text-[11px] text-slate-600 truncate">
-            🎬 Video AI đang đối chiếu: <strong>&ldquo;{contentHook}&rdquo;</strong>
-          </p>
-        )}
-        <div className="mt-2.5 flex flex-wrap gap-2">
-          <button
-            type="button"
-            onClick={() => {
-              setError(null);
-              setFailedVerification(null);
-              setSimMessage(null);
-              setSuccessPost(null);
-              setUrl(buildClientDemoUrl("matched", contentId, campaignId));
-            }}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white shadow-2xs hover:bg-emerald-700 transition"
-          >
-            <ShieldCheck className="h-3.5 w-3.5" />
-            🧪 Điền Link Demo Khớp Video AI ({fingerprintTag})
-          </button>
+          {contentHook && (
+            <p className="mt-1 text-[11px] text-slate-600 truncate">
+              🎬 Video AI đang đối chiếu: <strong>&ldquo;{contentHook}&rdquo;</strong>
+            </p>
+          )}
+          <div className="mt-2.5 flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setError(null);
+                setFailedVerification(null);
+                setSimMessage(null);
+                setSyncMessage(null);
+                setSyncError(null);
+                setSuccessPost(null);
+                setUrl(buildClientDemoUrl("matched", contentId, campaignId));
+              }}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white shadow-2xs hover:bg-emerald-700 transition"
+            >
+              <ShieldCheck className="h-3.5 w-3.5" />
+              🧪 Điền Link Demo Khớp Video AI ({fingerprintTag})
+            </button>
 
-          <button
-            type="button"
-            onClick={() => {
-              setError(null);
-              setFailedVerification(null);
-              setSimMessage(null);
-              setSuccessPost(null);
-              setUrl(buildClientDemoUrl("mismatched", contentId, campaignId));
-            }}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-rose-300 bg-rose-50 px-3 py-1.5 text-xs font-semibold text-rose-800 hover:bg-rose-100 transition"
-          >
-            <ShieldAlert className="h-3.5 w-3.5 text-rose-600" />
-            ⚠️ Thử Link Sai Nội Dung (Demo Chặn Gian Lận)
-          </button>
+            <button
+              type="button"
+              onClick={() => {
+                setError(null);
+                setFailedVerification(null);
+                setSimMessage(null);
+                setSyncMessage(null);
+                setSyncError(null);
+                setSuccessPost(null);
+                setUrl(buildClientDemoUrl("mismatched", contentId, campaignId));
+              }}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-rose-300 bg-rose-50 px-3 py-1.5 text-xs font-semibold text-rose-800 hover:bg-rose-100 transition"
+            >
+              <ShieldAlert className="h-3.5 w-3.5 text-rose-600" />
+              ⚠️ Thử Link Sai Nội Dung (Demo Chặn Gian Lận)
+            </button>
+          </div>
         </div>
-      </div>
+      )}
 
       {/* Form nộp link */}
       <form onSubmit={handleSubmit} className="mt-4 space-y-3">
@@ -400,7 +476,7 @@ export function TikTokSubmissionForm({
             type="url"
             value={url}
             onChange={(e) => setUrl(e.target.value)}
-            placeholder="https://www.tiktok.com/@danang_travel_reviewer/video/7398126543210..."
+            placeholder="https://www.tiktok.com/@username/video/7400000000000000000 hoặc https://vt.tiktok.com/..."
             disabled={loading}
             className="w-full rounded-xl border border-slate-200 bg-slate-50/50 px-4 py-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-emerald-600 focus:bg-white focus:outline-none focus:ring-4 focus:ring-emerald-500/10 disabled:opacity-60 transition"
           />
@@ -434,7 +510,9 @@ export function TikTokSubmissionForm({
 
         <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
           <p className="text-[11px] text-slate-400">
-            Hỗ trợ link chuẩn TikTok, link rút gọn (vt.tiktok.com) và link Sandbox gắn mã {fingerprintTag}
+            {isDemoSimulatorEnabled
+              ? `Hỗ trợ link chuẩn TikTok, link rút gọn (vt.tiktok.com) và link Sandbox gắn mã ${fingerprintTag}`
+              : `Hỗ trợ link video TikTok công khai (tiktok.com/@user/video/... hoặc vt.tiktok.com/...) có gắn ${fingerprintTag} hoặc địa danh chiến dịch`}
           </p>
           <button
             type="submit"
@@ -459,7 +537,7 @@ export function TikTokSubmissionForm({
       {/* Hiển thị kết quả xác thực & bộ chỉ số toàn diện */}
       {successPost && (
         <div className="mt-5 rounded-xl border border-emerald-200 bg-emerald-50/40 p-4 transition-all space-y-4">
-          {/* Thanh trạng thái xác thực 3 tầng */}
+          {/* Thanh trạng thái xác thực 3 tầng & nút làm mới số liệu */}
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-emerald-200/70 pb-3">
             <div className="flex items-center gap-2 text-xs font-semibold text-emerald-900">
               <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />
@@ -468,10 +546,47 @@ export function TikTokSubmissionForm({
                 {successPost.title || "Video Review Du lịch"}
               </span>
             </div>
-            <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-[11px] font-bold text-emerald-800">
-              ✔ VERIFIED ({successPost.verification?.fingerprintTag || fingerprintTag})
-            </span>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="rounded-full bg-white px-2 py-0.5 text-[10px] font-medium text-slate-600 border border-slate-200">
+                Nguồn: {getMetricsSourceLabel(successPost.metricsSource)}
+                {successPost.lastSyncedAt
+                  ? ` · ${new Date(successPost.lastSyncedAt).toLocaleTimeString("vi-VN", {
+                      hour: "2-digit",
+                      minute: "2-digit",
+                    })}`
+                  : ""}
+              </span>
+              <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-[11px] font-bold text-emerald-800">
+                ✔ VERIFIED ({successPost.verification?.fingerprintTag || fingerprintTag})
+              </span>
+              <button
+                type="button"
+                disabled={syncingPostId === successPost.id}
+                onClick={() => handleSyncPost(successPost)}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-emerald-800 hover:bg-emerald-100/60 disabled:opacity-50 transition"
+              >
+                <RefreshCw
+                  className={`h-3 w-3 ${syncingPostId === successPost.id ? "animate-spin" : ""}`}
+                />
+                <span>
+                  {syncingPostId === successPost.id
+                    ? "Đang đồng bộ..."
+                    : "Làm mới số liệu TikTok"}
+                </span>
+              </button>
+            </div>
           </div>
+
+          {syncMessage && (
+            <p className="text-xs font-medium text-emerald-800 bg-emerald-100/80 px-3 py-1.5 rounded-lg">
+              🔄 {syncMessage}
+            </p>
+          )}
+          {syncError && (
+            <p className="text-xs font-medium text-amber-900 bg-amber-100/80 px-3 py-1.5 rounded-lg border border-amber-200">
+              ⏳ {syncError}
+            </p>
+          )}
 
           {/* Checklist 3 tầng đối soát */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px] text-emerald-900 bg-white/80 rounded-lg p-2.5 border border-emerald-100">
@@ -606,54 +721,56 @@ export function TikTokSubmissionForm({
             </div>
           </div>
 
-          {/* Thanh công cụ Giả lập Tương tác & Đặt đơn trực tiếp trên DB (Dev Mode Live Simulator) */}
-          <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-3 space-y-2">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-xs font-semibold text-amber-950 flex items-center gap-1.5">
-                <Flame className="h-4 w-4 text-amber-600" />
-                ⚡ Giả lập Tương tác & Đặt Vé từ Video TikTok (Cập nhật trực tiếp vào Database):
-              </span>
-              <span className="text-[11px] text-amber-800">
-                Đồng bộ tức thì với Ví Hoa Hồng & Bảng Xếp Hạng Top Reseller
-              </span>
+          {/* Thanh công cụ Giả lập Tương tác & Đặt đơn trực tiếp trên DB (Chỉ bật khi NEXT_PUBLIC_ENABLE_DEMO_SIMULATOR=true) */}
+          {isDemoSimulatorEnabled && (
+            <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-3 space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs font-semibold text-amber-950 flex items-center gap-1.5">
+                  <Flame className="h-4 w-4 text-amber-600" />
+                  ⚡ Giả lập Tương tác & Đặt Vé từ Video TikTok (Cập nhật trực tiếp vào Database):
+                </span>
+                <span className="text-[11px] text-amber-800">
+                  Đồng bộ tức thì với Ví Hoa Hồng & Bảng Xếp Hạng Top Reseller
+                </span>
+              </div>
+
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  disabled={Boolean(simulatingAction)}
+                  onClick={() => handleSimulate(successPost, "viral_engagement")}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-amber-600 px-3 py-2 text-xs font-semibold text-white shadow-2xs hover:bg-amber-700 disabled:opacity-50 transition"
+                >
+                  {simulatingAction === `${successPost.id}:viral_engagement` ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <Flame className="h-3.5 w-3.5" />
+                  )}
+                  🔥 +5.000 Views / +450 Likes / +60 Comments
+                </button>
+
+                <button
+                  type="button"
+                  disabled={Boolean(simulatingAction)}
+                  onClick={() => handleSimulate(successPost, "link_clicks_and_orders")}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-2 text-xs font-semibold text-white shadow-2xs hover:bg-slate-800 disabled:opacity-50 transition"
+                >
+                  {simulatingAction === `${successPost.id}:link_clicks_and_orders` ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <MousePointerClick className="h-3.5 w-3.5" />
+                  )}
+                  🛒 +25 Click Link Reseller & +2 Lượt Đặt Vé (+Hoa hồng Ví)
+                </button>
+              </div>
+
+              {simMessage && (
+                <p className="text-xs font-medium text-emerald-800 bg-emerald-100/80 px-2.5 py-1.5 rounded-lg">
+                  ✨ {simMessage}
+                </p>
+              )}
             </div>
-
-            <div className="flex flex-wrap gap-2">
-              <button
-                type="button"
-                disabled={Boolean(simulatingAction)}
-                onClick={() => handleSimulate(successPost, "viral_engagement")}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-amber-600 px-3 py-2 text-xs font-semibold text-white shadow-2xs hover:bg-amber-700 disabled:opacity-50 transition"
-              >
-                {simulatingAction === `${successPost.id}:viral_engagement` ? (
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                ) : (
-                  <Flame className="h-3.5 w-3.5" />
-                )}
-                🔥 +5.000 Views / +450 Likes / +60 Comments
-              </button>
-
-              <button
-                type="button"
-                disabled={Boolean(simulatingAction)}
-                onClick={() => handleSimulate(successPost, "link_clicks_and_orders")}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-2 text-xs font-semibold text-white shadow-2xs hover:bg-slate-800 disabled:opacity-50 transition"
-              >
-                {simulatingAction === `${successPost.id}:link_clicks_and_orders` ? (
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                ) : (
-                  <MousePointerClick className="h-3.5 w-3.5" />
-                )}
-                🛒 +25 Click Link Reseller & +2 Lượt Đặt Vé (+Hoa hồng Ví)
-              </button>
-            </div>
-
-            {simMessage && (
-              <p className="text-xs font-medium text-emerald-800 bg-emerald-100/80 px-2.5 py-1.5 rounded-lg">
-                ✨ {simMessage}
-              </p>
-            )}
-          </div>
+          )}
         </div>
       )}
 
@@ -664,6 +781,11 @@ export function TikTokSubmissionForm({
             <Sparkles className="h-3.5 w-3.5 text-amber-500" />
             <span>Danh sách Video TikTok đã xác thực ({recentPosts.length})</span>
           </h4>
+          {!successPost && syncError && (
+            <p className="mb-2 text-xs font-medium text-amber-900 bg-amber-100/80 px-3 py-1.5 rounded-lg border border-amber-200">
+              ⏳ {syncError}
+            </p>
+          )}
           <div className="space-y-2">
             {recentPosts.map((post) => (
               <div
@@ -702,6 +824,21 @@ export function TikTokSubmissionForm({
                     <ShoppingBag className="h-3 w-3" />
                     {post.ordersCount.toLocaleString("vi-VN")} đơn
                   </span>
+                  <button
+                    type="button"
+                    disabled={syncingPostId === post.id}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleSyncPost(post);
+                    }}
+                    className="inline-flex items-center gap-1 rounded-md border border-emerald-200 bg-white px-2 py-0.5 text-[11px] font-medium text-emerald-700 hover:bg-emerald-50 disabled:opacity-50"
+                    title="Làm mới số liệu TikTok"
+                  >
+                    <RefreshCw
+                      className={`h-3 w-3 ${syncingPostId === post.id ? "animate-spin" : ""}`}
+                    />
+                    <span className="hidden sm:inline">Làm mới</span>
+                  </button>
                   <a
                     href={post.tiktokUrl}
                     target="_blank"

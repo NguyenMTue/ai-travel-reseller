@@ -11,11 +11,19 @@ export const dynamic = "force-dynamic";
 
 export async function GET(request: Request) {
   try {
-    const access = await getAdminPortalAccess();
     const isPreview = new URL(request.url).searchParams.get("preview") === "true";
+    if (isPreview) {
+      return NextResponse.json({
+        success: true,
+        preview: true,
+        data: fixtureAdminPartners,
+      });
+    }
+
+    const access = await getAdminPortalAccess();
 
     if (access.status !== "allowed") {
-      if (isPreview || process.env.NODE_ENV !== "production") {
+      if (process.env.NODE_ENV !== "production") {
         return NextResponse.json({
           success: true,
           preview: true,

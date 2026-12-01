@@ -1,13 +1,20 @@
 "use client";
 
 import { useId, useRef, useState } from "react";
-import { Copy, Check, LoaderCircle, Send } from "lucide-react";
+import { Copy, Check, Download, Film, LoaderCircle, Send, Sparkles } from "lucide-react";
 import { Button } from "@/src/components/ui/button";
 import { VideoPlayer } from "@/src/components/video-player";
+import { playableVideoUrl, videoFilename } from "@/src/lib/video-delivery";
 import { VideoPostingTipsModal } from "@/src/components/merchant/video-posting-tips-modal";
 import { TikTokSubmissionForm } from "./tiktok-submission-form";
 import { FeedNotice } from "./feed-states";
-import { personas, type Persona, type ContentVariant } from "@/src/lib/reseller/content-kit";
+import {
+  getVideoSourceBadgeLabel,
+  isMerchantUploadedVideo,
+  personas,
+  type Persona,
+  type ContentVariant,
+} from "@/src/lib/reseller/content-kit";
 import { dataFailureDescriptions, type DataFailureKind } from "@/src/lib/reseller/data-failure";
 import { FeedRetry } from "./campaign-feed";
 import { useTrackingScope } from "./tracking-scope";
@@ -214,6 +221,38 @@ export function ContentKit({ variants, contentStatus, contentReason, campaignId,
           </div>
           <div className="grid min-w-0 gap-4 lg:grid-cols-2">
             <div>
+              <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-white px-3.5 py-2.5">
+                <span
+                  className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold ${
+                    isMerchantUploadedVideo(selected.videoUrl, selected.script)
+                      ? "bg-sky-100 text-sky-800 border border-sky-200"
+                      : "bg-purple-100 text-purple-800 border border-purple-200"
+                  }`}
+                >
+                  {isMerchantUploadedVideo(selected.videoUrl, selected.script) ? (
+                    <Film size={13} aria-hidden="true" />
+                  ) : (
+                    <Sparkles size={13} aria-hidden="true" />
+                  )}
+                  {getVideoSourceBadgeLabel(selected.videoUrl, selected.script)}
+                </span>
+                {playableVideoUrl(selected.videoUrl) ? (
+                  <Button asChild size="sm" variant="outline">
+                    <a
+                      href={playableVideoUrl(selected.videoUrl)!}
+                      download={videoFilename(
+                        campaignName || `video-${campaignId}`,
+                        selected.id
+                      )}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      <Download size={14} aria-hidden="true" />
+                      Tải video xuống
+                    </a>
+                  </Button>
+                ) : null}
+              </div>
               <VideoPlayer videoId={selected.id} videoUrl={selected.videoUrl} title={campaignName || `Video chiến dịch ${campaignId}`} />
               <PostingTipsAction key={`${campaignId}:${selected.id}`} />
             </div>

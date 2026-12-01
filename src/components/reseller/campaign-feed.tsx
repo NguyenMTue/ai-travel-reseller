@@ -139,7 +139,7 @@ export function CampaignFeed({ campaigns, detailBasePath = "/reseller/campaigns"
           </div>
           <div className="flex items-center gap-2 shrink-0">
             <Button asChild size="sm" className="bg-violet-600 hover:bg-violet-700 text-white font-medium shadow-sm">
-              <Link href="/reseller/library">
+              <Link href={detailBasePath.startsWith("/preview") ? "/preview/reseller/library" : "/reseller/library"}>
                 Xem Thư viện Media ↗
               </Link>
             </Button>

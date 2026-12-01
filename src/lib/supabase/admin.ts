@@ -1,13 +1,17 @@
 import { createClient } from "@supabase/supabase-js";
 
+function readRuntimeEnv(key: string): string | undefined {
+  const envMap = process.env as Record<string, string | undefined>;
+  return envMap[key]?.trim() || undefined;
+}
+
 export function createAdminClient() {
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();
-  const supabaseSecretKey = (
-    process.env.SUPABASE_SECRET_KEY ??
-    process.env.SUPABASE_SERVICE_ROLE_KEY ??
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ??
-    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY
-  )?.trim();
+  const supabaseUrl = readRuntimeEnv("NEXT_PUBLIC_SUPABASE_URL");
+  const supabaseSecretKey =
+    readRuntimeEnv("SUPABASE_SECRET_KEY") ??
+    readRuntimeEnv("SUPABASE_SERVICE_ROLE_KEY") ??
+    readRuntimeEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY") ??
+    readRuntimeEnv("NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY");
 
   if (!supabaseUrl) {
     throw new Error("NEXT_PUBLIC_SUPABASE_URL is not configured");

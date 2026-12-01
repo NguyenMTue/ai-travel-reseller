@@ -3,10 +3,21 @@ import { cookies } from "next/headers";
 
 import { supabaseUrl, supabasePublicKey as supabaseKey } from "./config";
 
+function readRuntimeEnv(key: string): string | undefined {
+  const envMap = process.env as Record<string, string | undefined>;
+  return envMap[key]?.trim() || undefined;
+}
+
 export const createClient = (cookieStore: Awaited<ReturnType<typeof cookies>>) => {
+  const resolvedUrl = readRuntimeEnv("NEXT_PUBLIC_SUPABASE_URL") || supabaseUrl;
+  const resolvedKey =
+    readRuntimeEnv("NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY") ||
+    readRuntimeEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY") ||
+    supabaseKey;
+
   return createServerClient(
-    supabaseUrl!,
-    supabaseKey!,
+    resolvedUrl!,
+    resolvedKey!,
     {
       cookies: {
         getAll() {

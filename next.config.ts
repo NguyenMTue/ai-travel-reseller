@@ -1,6 +1,9 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  // Bật standalone chỉ khi build Docker để giữ nguyên workflow npm run dev / npm start cục bộ
+  output: process.env.DOCKER_BUILD === "1" ? "standalone" : undefined,
+  serverExternalPackages: ["ffmpeg-static", "node-edge-tts"],
   // Keep the development inspector away from the mobile navigation dock.
   devIndicators: { position: "top-right" },
   // Optional isolated output when the default .next directory is in use.

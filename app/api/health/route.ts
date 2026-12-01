@@ -1,22 +1,111 @@
+import { existsSync } from "node:fs";
+import path from "node:path";
+import { spawnSync } from "node:child_process";
 import { createClient } from "@supabase/supabase-js";
+import { getMuse2ApiConfig } from "../../../src/lib/ai/muse-video.ts";
 
 export const dynamic = "force-dynamic";
+
+interface FFmpegCheckResult {
+  envKey: string;
+  available: boolean;
+  path: string | null;
+}
+
+let cachedFfmpegCheck: FFmpegCheckResult | null = null;
+
+function checkFFmpegAvailable(): { available: boolean; path: string | null } {
+  const envFfmpeg = process.env.FFMPEG_PATH?.trim() || "";
+  if (cachedFfmpegCheck && cachedFfmpegCheck.envKey === envFfmpeg) {
+    return {
+      available: cachedFfmpegCheck.available,
+      path: cachedFfmpegCheck.path,
+    };
+  }
+
+  const candidates: string[] = [];
+  if (envFfmpeg) candidates.push(envFfmpeg);
+  if (process.platform !== "win32") {
+    candidates.push("/usr/bin/ffmpeg", "/usr/local/bin/ffmpeg");
+  }
+  candidates.push(
+    path.join(
+      process.cwd(),
+      "node_modules",
+      "ffmpeg-static",
+      process.platform === "win32" ? "ffmpeg.exe" : "ffmpeg"
+    )
+  );
+
+  for (const candidate of candidates) {
+    if (existsSync(candidate)) {
+      const probe = spawnSync(candidate, ["-version"], {
+        timeout: 1500,
+        stdio: "ignore",
+      });
+      if (probe.status === 0) {
+        cachedFfmpegCheck = { envKey: envFfmpeg, available: true, path: candidate };
+        return { available: true, path: candidate };
+      }
+    }
+  }
+
+  const pathProbe = spawnSync("ffmpeg", ["-version"], {
+    timeout: 1500,
+    stdio: "ignore",
+  });
+  const available = pathProbe.status === 0;
+  cachedFfmpegCheck = {
+    envKey: envFfmpeg,
+    available,
+    path: available ? "ffmpeg" : null,
+  };
+  return { available, path: available ? "ffmpeg" : null };
+}
+
+async function checkMuse2ApiReachable(): Promise<{
+  configured: boolean;
+  reachable: boolean;
+}> {
+  const cfg = getMuse2ApiConfig();
+  if (!cfg) {
+    return { configured: false, reachable: false };
+  }
+
+  try {
+    const res = await fetch(`${cfg.baseUrl}/v1/models`, {
+      headers: { Authorization: `Bearer ${cfg.apiKey}` },
+      signal: AbortSignal.timeout(2000),
+    });
+    return { configured: true, reachable: res.ok };
+  } catch {
+    return { configured: true, reachable: false };
+  }
+}
+
+function readRuntimeEnv(key: string): string | undefined {
+  const envMap = process.env as Record<string, string | undefined>;
+  return envMap[key]?.trim() || undefined;
+}
 
 export async function GET() {
   const startTime = performance.now();
   const supabaseUrl =
-    process.env.NEXT_PUBLIC_SUPABASE_URL?.trim() ||
+    readRuntimeEnv("NEXT_PUBLIC_SUPABASE_URL") ||
     "https://ykfosnwbgphlwpufnxrd.supabase.co";
-  const supabaseKey = (
-    process.env.SUPABASE_SERVICE_ROLE_KEY ||
-    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ||
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
-  )?.trim();
+  const supabaseKey =
+    readRuntimeEnv("SUPABASE_SERVICE_ROLE_KEY") ||
+    readRuntimeEnv("SUPABASE_SECRET_KEY") ||
+    readRuntimeEnv("NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY") ||
+    readRuntimeEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY");
 
   let dbStatus = "unknown";
   let dbLatencyMs = -1;
   let dbError: string | null = null;
   let storageStatus = "unknown";
+
+  const ffmpegCheck = checkFFmpegAvailable();
+  const museCheckPromise = checkMuse2ApiReachable();
 
   if (supabaseUrl && supabaseKey) {
     try {
@@ -54,6 +143,15 @@ export async function GET() {
     dbError = "Missing Supabase configuration";
   }
 
+  const museCheck = await museCheckPromise;
+  const videoEngineStatus = {
+    ffmpeg_available: ffmpegCheck.available,
+    ffmpeg_path: ffmpegCheck.path,
+    muse2api_configured: museCheck.configured,
+    muse2api_reachable: museCheck.reachable,
+    fallback_mode: "ffmpeg_ken_burns",
+  };
+
   const isHealthy = dbStatus === "up";
   const totalDurationMs = Math.round((performance.now() - startTime) * 100) / 100;
 
@@ -64,6 +162,7 @@ export async function GET() {
     environment: process.env.NODE_ENV || "production",
     timestamp: new Date().toISOString(),
     duration_ms: totalDurationMs,
+    video_engine: videoEngineStatus,
     checks: {
       database: {
         status: dbStatus,
@@ -80,6 +179,7 @@ export async function GET() {
         port: 6543,
         status: "active",
       },
+      video_engine: videoEngineStatus,
     },
   };
 
