@@ -304,7 +304,7 @@ export async function signup(formData: FormData) {
 
   const email = ((formData.get("email") as string) || "").trim().toLowerCase();
   const password = formData.get("password") as string;
-  const role = (formData.get("role") as string) || "reseller"; // 'merchant', 'reseller', hoặc 'admin'
+  const role = (formData.get("role") as string) || "reseller"; // 'merchant' hoặc 'reseller'
   const fullName = ((formData.get("full_name") as string) || "Người dùng mới").trim();
 
   if (
@@ -335,7 +335,7 @@ export async function signup(formData: FormData) {
     };
   }
 
-  // Ensure profile row exists in merchants / resellers / admins even if DB trigger only covers merchant/reseller
+  // Ensure profile row exists in merchants / resellers even if DB trigger hasn't fired
   if (signUpData?.user && !isSyntheticTestFixture(email)) {
     try {
       const adminClient = createAdminClient();
@@ -348,19 +348,6 @@ export async function signup(formData: FormData) {
           .from("resellers")
           .upsert(
             { id: signUpData.user.id, name: fullName, email, status: "active" },
-            { onConflict: "id" },
-          );
-      } else if (role === "admin") {
-        await (adminClient as any)
-          .from("admins")
-          .upsert(
-            {
-              id: signUpData.user.id,
-              email,
-              name: fullName,
-              role: "super_admin",
-              status: "active",
-            },
             { onConflict: "id" },
           );
       }
@@ -402,14 +389,13 @@ export async function initiateOAuthSignIn(input: {
     };
   }
 
-  // TikTok is not a native GoTrue external provider on standard Supabase projects
-  if (provider === "tiktok") {
+  // Tạm khóa đăng ký/đăng nhập bằng Facebook và TikTok
+  if (provider === "facebook" || provider === "tiktok") {
     return {
       status: "fallback",
       errorCode: "oauth-provider-disabled",
       provider,
-      error:
-        "Đăng nhập TikTok OAuth đang ở chế độ Sandbox phát triển. Vui lòng chọn Google OAuth hoặc dùng Đăng nhập nhanh 1-Click theo vai trò bên dưới.",
+      error: `Đăng nhập/đăng ký bằng ${label} hiện đang tạm khóa. Vui lòng sử dụng Google hoặc Email.`,
     };
   }
 
@@ -471,7 +457,7 @@ export async function initiateOAuthSignIn(input: {
     }
     const normalizedRole =
       input.role &&
-      ["merchant", "reseller", "admin"].includes(input.role.toLowerCase())
+      ["merchant", "reseller"].includes(input.role.toLowerCase())
         ? input.role.toLowerCase()
         : "";
 

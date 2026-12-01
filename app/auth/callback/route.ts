@@ -14,8 +14,10 @@ export async function GET(request: Request) {
   const code = searchParams.get("code");
   // Route redirect tới sau khi xác thực thành công
   const next = searchParams.get("next");
-  // Vai trò được chọn trước khi chuyển sang OAuth (merchant | reseller | admin)
-  const role = searchParams.get("role");
+  // Vai trò được chọn khi đăng ký qua OAuth (chỉ cho phép merchant hoặc reseller)
+  const rawRole = searchParams.get("role");
+  const safeRole =
+    rawRole === "merchant" || rawRole === "reseller" ? rawRole : null;
   // Lỗi trả về trực tiếp từ OAuth Provider / Supabase GoTrue
   const oauthError = searchParams.get("error");
   const oauthErrorDescription = searchParams.get("error_description") || "";
@@ -24,7 +26,7 @@ export async function GET(request: Request) {
     const loginUrl = new URL("/login", origin);
     loginUrl.searchParams.set("error", errorKey);
     if (next) loginUrl.searchParams.set("next", next);
-    if (role) loginUrl.searchParams.set("role", role);
+    if (safeRole) loginUrl.searchParams.set("role", safeRole);
     return loginUrl.toString();
   };
 
@@ -51,15 +53,26 @@ export async function GET(request: Request) {
     const { error } = await supabase.auth.exchangeCodeForSession(code);
 
     if (!error) {
-      // Tự động khởi tạo hồ sơ Doanh nghiệp / Cộng tác viên / Quản trị viên cho người dùng OAuth lần đầu
-      await ensureUserPortalProfile(supabase, {
-        requestedRole: role,
+      // Tự động khởi tạo hồ sơ Doanh nghiệp / Cộng tác viên cho người dùng OAuth lần đầu
+      const ensured = await ensureUserPortalProfile(supabase, {
+        requestedRole: safeRole,
         requestedNext: next,
       });
 
+      const effectiveNext =
+        safeRole && ensured.role === "reseller"
+          ? next?.startsWith("/reseller")
+            ? next
+            : "/reseller/campaigns"
+          : safeRole && ensured.role === "merchant"
+            ? next?.startsWith("/merchant")
+              ? next
+              : "/merchant"
+            : next;
+
       const destination = await resolveLoginDestination(
         createPortalAccessSource(supabase),
-        next,
+        effectiveNext,
       );
       if (destination.status === "redirect") {
         return NextResponse.redirect(new URL(destination.path, origin));

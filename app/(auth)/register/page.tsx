@@ -7,19 +7,13 @@ export default async function RegisterPage({
   searchParams: Promise<{ role?: string; next?: string; error?: string }>;
 }) {
   const params = await searchParams;
-  const defaultNext =
-    params.next ||
-    (params.role === "reseller"
-      ? "/reseller/campaigns"
-      : params.role === "admin"
-        ? "/admin"
-        : "/merchant");
+  const initialRole = params.role === "reseller" ? "reseller" : "merchant";
   return (
     <AuthForm
       mode="register"
       configured={hasSupabaseConfig}
-      next={defaultNext}
-      initialRole={params.role}
+      next={params.next ?? ""}
+      initialRole={initialRole}
       initialError={params.error}
     />
   );

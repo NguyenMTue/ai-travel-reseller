@@ -797,6 +797,26 @@ textarea::placeholder {
   min-height: 42px;
   padding: 9px 12px;
 }
+.auth-social-secondary-btn:disabled {
+  background: var(--muted);
+  color: var(--muted-foreground);
+  border-color: var(--border);
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+.auth-social-lock-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-left: auto;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.06);
+  color: var(--muted-foreground);
+  font-size: 10px;
+  font-weight: 600;
+  white-space: nowrap;
+}
 .auth-oauth-fallback-notice {
   background: #fffbeb;
   border: 1px solid #fde68a;

@@ -11,6 +11,7 @@ import {
   ShieldCheck,
   Sparkles,
   AlertCircle,
+  Lock,
 } from "lucide-react";
 import {
   login,
@@ -34,12 +35,10 @@ const URL_ERROR_MESSAGES: Record<string, string> = {
 function resolveDefaultRole(
   initialRole?: string,
   next?: string,
-): "merchant" | "reseller" | "admin" {
+): "merchant" | "reseller" {
   const normalized = (initialRole || "").trim().toLowerCase();
   if (normalized === "reseller") return "reseller";
-  if (normalized === "admin") return "admin";
   if (normalized === "merchant") return "merchant";
-  if (next?.startsWith("/admin")) return "admin";
   if (next?.startsWith("/reseller")) return "reseller";
   return "merchant";
 }
@@ -125,9 +124,9 @@ export function AuthForm({
   const register = mode === "register";
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
-  const [selectedRole, setSelectedRole] = useState<
-    "merchant" | "reseller" | "admin"
-  >(() => resolveDefaultRole(initialRole, next));
+  const [selectedRole, setSelectedRole] = useState<"merchant" | "reseller">(
+    () => resolveDefaultRole(initialRole, next),
+  );
   const [oauthNotice, setOauthNotice] = useState<string>(() =>
     initialError === "oauth-provider-disabled"
       ? URL_ERROR_MESSAGES["oauth-provider-disabled"]
@@ -177,10 +176,15 @@ export function AuthForm({
     try {
       const origin =
         typeof window !== "undefined" ? window.location.origin : undefined;
+      const targetNext = register
+        ? selectedRole === "reseller"
+          ? "/reseller/campaigns"
+          : "/merchant"
+        : next;
       const result = await initiateOAuthSignIn({
         provider,
         role: register ? selectedRole : undefined,
-        next,
+        next: targetNext,
         origin,
       });
 
@@ -283,7 +287,7 @@ export function AuthForm({
           <>
             <fieldset
               className="role-options"
-              style={{ gridTemplateColumns: "repeat(3, 1fr)" }}
+              style={{ gridTemplateColumns: "repeat(2, 1fr)" }}
             >
               <legend>Bạn muốn tham gia với vai trò nào?</legend>
               <label
@@ -325,26 +329,6 @@ export function AuthForm({
                 />
                 <Users size={18} />
                 <span>Cộng tác viên</span>
-              </label>
-              <label
-                style={{
-                  display: "flex",
-                  flexDirection: "column",
-                  alignItems: "center",
-                  textAlign: "center",
-                  gap: "4px",
-                  padding: "10px 4px",
-                }}
-              >
-                <input
-                  type="radio"
-                  name="role"
-                  value="admin"
-                  checked={selectedRole === "admin"}
-                  onChange={() => setSelectedRole("admin")}
-                />
-                <ShieldCheck size={18} />
-                <span>Quản trị viên</span>
               </label>
             </fieldset>
             <label className="field" htmlFor="full_name">
@@ -471,29 +455,31 @@ export function AuthForm({
           <div className="auth-social-grid">
             <button
               type="button"
-              onClick={() => handleOAuthClick("facebook")}
-              disabled={isAnyBusy}
+              disabled={true}
+              aria-disabled="true"
+              title="Tính năng đăng nhập/đăng ký bằng Facebook hiện đang tạm khóa"
               className="button button-outline auth-social-secondary-btn"
             >
-              {oauthPendingProvider === "facebook" ? (
-                <LoaderCircle className="spin" />
-              ) : (
-                <FacebookIcon />
-              )}
+              <FacebookIcon />
               <span>Facebook</span>
+              <span className="auth-social-lock-tag">
+                <Lock size={11} aria-hidden="true" />
+                Tạm khóa
+              </span>
             </button>
             <button
               type="button"
-              onClick={() => handleOAuthClick("tiktok")}
-              disabled={isAnyBusy}
+              disabled={true}
+              aria-disabled="true"
+              title="Tính năng đăng nhập/đăng ký bằng TikTok hiện đang tạm khóa"
               className="button button-outline auth-social-secondary-btn"
             >
-              {oauthPendingProvider === "tiktok" ? (
-                <LoaderCircle className="spin" />
-              ) : (
-                <TikTokIcon />
-              )}
-              <span>TikTok Creator</span>
+              <TikTokIcon />
+              <span>TikTok</span>
+              <span className="auth-social-lock-tag">
+                <Lock size={11} aria-hidden="true" />
+                Tạm khóa
+              </span>
             </button>
           </div>
         </div>

@@ -8,6 +8,8 @@ import {
   resolveStorefrontDestination,
   slugifyProductName,
 } from "../src/lib/public-origin.ts";
+import { signupSchema } from "../src/lib/auth-validation.ts";
+import { resolveLoginDestination, type Portal, type PortalAccessSource } from "../src/lib/portal-access.ts";
 
 test("getPublicOrigin prioritizes forwarded/host headers and avoids Docker 0.0.0.0", () => {
   const renderRequest = new Request("https://0.0.0.0:3000/r/rWLRpWM8", {
@@ -118,4 +120,66 @@ test("Login OAuth role picker removal and route origin resolver contracts", () =
     const content = readFileSync(resolve(routeFile), "utf-8");
     assert.match(content, /getPublicOrigin/, `${routeFile} must use getPublicOrigin`);
   }
+});
+
+test("resolveLoginDestination routes Reseller-only account to /reseller/campaigns even when next=/merchant or metadata is stale", async () => {
+  const uid = "22222222-2222-2222-2222-111111111111";
+  const makeSource = (roles: Portal[], metadataRole: string): PortalAccessSource => ({
+    getUser: async () => ({
+      data: { id: uid, email: "reseller@example.com", user_metadata: { role: metadataRole } },
+      error: null,
+    }),
+    getMembership: async (portal) => ({
+      data: roles.includes(portal) ? { id: uid } : null,
+      error: null,
+    }),
+  });
+
+  const withMerchantNext = await resolveLoginDestination(makeSource(["reseller"], "reseller"), "/merchant");
+  assert.deepEqual(withMerchantNext, { status: "redirect", path: "/reseller/campaigns" });
+
+  const withStaleMeta = await resolveLoginDestination(makeSource(["reseller"], "merchant"), undefined);
+  assert.deepEqual(withStaleMeta, { status: "redirect", path: "/reseller/campaigns" });
+});
+
+test("Admin role is removed from signupSchema/UI and Facebook & TikTok are locked", () => {
+  assert.equal(
+    signupSchema.safeParse({
+      email: "merchant@example.com",
+      password: "Password123!",
+      full_name: "Test Merchant",
+      role: "merchant",
+    }).success,
+    true,
+  );
+  assert.equal(
+    signupSchema.safeParse({
+      email: "reseller@example.com",
+      password: "Password123!",
+      full_name: "Test Reseller",
+      role: "reseller",
+    }).success,
+    true,
+  );
+  assert.equal(
+    signupSchema.safeParse({
+      email: "admin@example.com",
+      password: "Password123!",
+      full_name: "Test Admin",
+      role: "admin",
+    }).success,
+    false,
+  );
+
+  const authFormCode = readFileSync(resolve("src/components/auth/auth-form.tsx"), "utf-8");
+  assert.doesNotMatch(authFormCode, /value="admin"/);
+  assert.doesNotMatch(authFormCode, /handleOAuthClick\("facebook"\)/);
+  assert.doesNotMatch(authFormCode, /handleOAuthClick\("tiktok"\)/);
+  assert.match(authFormCode, /Tạm khóa/);
+
+  const registerPageCode = readFileSync(resolve("app/(auth)/register/page.tsx"), "utf-8");
+  assert.doesNotMatch(registerPageCode, /:\s*"\/merchant"/);
+
+  const authActionsCode = readFileSync(resolve("app/actions/auth.ts"), "utf-8");
+  assert.match(authActionsCode, /provider === "facebook" \|\| provider === "tiktok"/);
 });

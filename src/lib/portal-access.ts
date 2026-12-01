@@ -1,7 +1,7 @@
 import { z } from "zod";
-import { databaseUuidSchema } from "./reseller/database-uuid";
-import { classifyDataFailure, type DataFailureKind } from "./reseller/data-failure";
-import { parseSafeNextPath } from "./auth-validation";
+import { databaseUuidSchema } from "./reseller/database-uuid.ts";
+import { classifyDataFailure, type DataFailureKind } from "./reseller/data-failure.ts";
+import { parseSafeNextPath } from "./auth-validation.ts";
 
 export type Portal = "merchant" | "reseller" | "admin";
 type Reply = { data: unknown; error: unknown; status?: number };
@@ -67,47 +67,51 @@ export async function resolveLoginDestination(source: PortalAccessSource, reques
     emailLower.includes("admin") ||
     emailLower.endsWith("@travellink.ai");
 
-  // Nếu người dùng có yêu cầu đích đến an toàn hợp lệ (ví dụ truy cập từ link cụ thể)
-  if (next) {
-    if (next === "/admin" || next.startsWith("/admin/")) {
-      const admin = await membership(source, "admin", verified.userId);
-      if (admin.status === "allowed" || isSuperAdmin) return { status: "redirect", path: next };
-      return { status: "error", error: "Tài khoản của bạn không có đặc quyền Quản trị viên (Super Admin)." };
-    }
-    if (next === "/merchant" || next.startsWith("/merchant/")) {
-      return { status: "redirect", path: next };
-    }
-    if (next === "/reseller" || next.startsWith("/reseller/")) {
-      return { status: "redirect", path: next };
-    }
-  }
-
-  // 2. Tự động kiểm tra role của tài khoản để điều hướng (Không cần chọn phân hệ trước)
-  // Ưu tiên 1: Super Admin / Quản trị viên
-  if (isSuperAdmin) {
-    return { status: "redirect", path: "/admin" };
-  }
-
-  // Ưu tiên 2: Cộng tác viên (Reseller)
-  if (userRole === "reseller") {
-    return { status: "redirect", path: "/reseller/campaigns" };
-  }
-
-  // Ưu tiên 3: Doanh nghiệp (Merchant)
-  if (userRole === "merchant") {
-    return { status: "redirect", path: "/merchant" };
-  }
-
-  // 3. Fallback: Nếu không có role trong metadata, kiểm tra bảng database
   const [admin, merchant, reseller] = await Promise.all([
     membership(source, "admin", verified.userId),
     membership(source, "merchant", verified.userId),
     membership(source, "reseller", verified.userId),
   ]);
 
-  if (admin.status === "allowed") return { status: "redirect", path: "/admin" };
+  const canAdmin = admin.status === "allowed" || isSuperAdmin;
+
+  // Nếu người dùng có yêu cầu đích đến an toàn hợp lệ, chỉ cho phép vào phân hệ thực sự có quyền
+  if (next) {
+    if (next === "/admin" || next.startsWith("/admin/")) {
+      if (canAdmin) return { status: "redirect", path: next };
+      return { status: "error", error: "Tài khoản của bạn không có đặc quyền Quản trị viên (Super Admin)." };
+    }
+    if (next === "/merchant" || next.startsWith("/merchant/")) {
+      if (merchant.status === "allowed") return { status: "redirect", path: next };
+    }
+    if (next === "/reseller" || next.startsWith("/reseller/")) {
+      if (reseller.status === "allowed") return { status: "redirect", path: next };
+    }
+  }
+
+  // 2. Điều hướng mặc định dựa trên quyền & hồ sơ DB thực tế
+  if (canAdmin) {
+    return { status: "redirect", path: "/admin" };
+  }
+
+  if (userRole === "reseller" && reseller.status === "allowed") {
+    return { status: "redirect", path: "/reseller/campaigns" };
+  }
+
+  if (userRole === "merchant" && merchant.status === "allowed") {
+    return { status: "redirect", path: "/merchant" };
+  }
+
   if (merchant.status === "allowed") return { status: "redirect", path: "/merchant" };
   if (reseller.status === "allowed") return { status: "redirect", path: "/reseller/campaigns" };
+
+  if (merchant.status === "unauthenticated" && reseller.status === "unauthenticated") {
+    return { status: "error", error: "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại." };
+  }
+
+  if (merchant.status === "unavailable" || reseller.status === "unavailable") {
+    return { status: "error", error: "Chưa đọc được hồ sơ tài khoản lúc này. Vui lòng thử lại sau." };
+  }
 
   return { status: "error", error: "Đã xác thực tài khoản nhưng chưa tìm thấy hồ sơ Quản trị viên, Doanh nghiệp hoặc Cộng tác viên. Vui lòng liên hệ quản trị viên." };
 }

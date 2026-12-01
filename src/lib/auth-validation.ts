@@ -6,7 +6,7 @@ export const loginSchema = z.object({
 export const signupSchema = loginSchema.extend({
   password: z.string().min(8).max(128),
   full_name: z.string().trim().min(1).max(100),
-  role: z.enum(["merchant", "reseller", "admin"]),
+  role: z.enum(["merchant", "reseller"]),
 });
 export function safeNextPath(value: unknown) {
   // Only explicit app destinations; rejects external URLs, backslashes and encoded redirects.
