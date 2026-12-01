@@ -1,4 +1,5 @@
 import { createAdminClient } from "../supabase/admin.ts";
+import { findMatchingAdminTikTokTestLink } from "./admin-test-links.ts";
 
 export type TikTokMetricsSource = "tikwm_live" | "oembed_only" | "dev_simulated";
 
@@ -209,21 +210,68 @@ export function verifyTikTokVideoContent(params: {
   campaignId?: string | null;
   matchedContentHook?: string | null;
   matchedCampaignName?: string | null;
+  isAdminTestLink?: boolean;
+  adminTestLinkLabel?: string | null;
+  additionalAcceptedTags?: string[];
 }): TikTokContentVerification {
   const urlLower = params.tiktokUrl.toLowerCase();
   const titleLower = (params.scrapedTitle || "").toLowerCase();
   const combinedText = `${urlLower} ${titleLower}`;
   const fingerprintTag = generateContentFingerprintTag(params.contentId, params.campaignId);
-  const rawTagLower = fingerprintTag.toLowerCase().replace("#", "");
 
-  // Danh sách từ khóa chủ đề ngoại lai / lạc đề (game, bóng đá, cờ bạc, tiền ảo, spam...)
-  const offTopicKeywords = [
+  if (params.isAdminTestLink) {
+    return {
+      verified: true,
+      matchScore: 100,
+      fingerprintTag,
+      matchedContentId: params.contentId || null,
+      matchedCampaignName: params.matchedCampaignName || "Chiến dịch Du lịch",
+      matchedHook:
+        params.matchedContentHook ||
+        params.adminTestLinkLabel ||
+        params.scrapedTitle ||
+        "Video TikTok Test do Admin cấu hình",
+      checks: {
+        fingerprintMatched: true,
+        semanticScriptMatched: true,
+        durationAndFormatMatched: true,
+        visualEndCardMatched: true,
+      },
+      reason: `Đã xác thực 100% qua danh sách Link TikTok Test do Admin cung cấp${params.adminTestLinkLabel ? ` (${params.adminTestLinkLabel})` : ""}.`,
+    };
+  }
+
+  const acceptedTags = Array.from(
+    new Set(
+      [
+        fingerprintTag,
+        params.campaignId ? generateContentFingerprintTag(null, params.campaignId) : null,
+        ...(params.additionalAcceptedTags || []),
+      ].filter((tag): tag is string => Boolean(tag && tag.trim())),
+    ),
+  );
+
+  // Tầng 1: Kiểm tra chữ ký vân tay Video AI
+  const hasExplicitSignature =
+    combinedText.includes("tl_sig=") ||
+    acceptedTags.some((tag) => {
+      const lower = tag.trim().toLowerCase();
+      const bare = lower.replace(/^#/, "");
+      return combinedText.includes(lower) || (bare.length > 0 && combinedText.includes(bare));
+    });
+
+  // Đánh dấu ngoại lai chủ động cho kịch bản demo/chặn gian lận
+  const explicitTestMismatchMarkers = [
     "mismatch=1",
     "unrelated",
     "random_gaming",
     "fake_video",
     "wrong_content",
     "7100999888777666555",
+  ];
+
+  // Danh sách từ khóa chủ đề ngoại lai / lạc đề (game, bóng đá, cờ bạc, tiền ảo, spam...)
+  const generalOffTopicKeywords = [
     "gaming",
     "lienquan",
     "pubg",
@@ -241,7 +289,9 @@ export function verifyTikTokVideoContent(params: {
     "prank",
   ];
 
-  const isExplicitMismatch = offTopicKeywords.some((kw) => combinedText.includes(kw));
+  const isExplicitMismatch =
+    explicitTestMismatchMarkers.some((kw) => combinedText.includes(kw)) ||
+    (!hasExplicitSignature && generalOffTopicKeywords.some((kw) => combinedText.includes(kw)));
 
   if (isExplicitMismatch) {
     return {
@@ -263,12 +313,6 @@ export function verifyTikTokVideoContent(params: {
         " và kịch bản/khung hình không thuộc sản phẩm du lịch này.",
     };
   }
-
-  // Tầng 1: Kiểm tra chữ ký vân tay Video AI
-  const hasExplicitSignature =
-    combinedText.includes("tl_sig=") ||
-    combinedText.includes(rawTagLower) ||
-    combinedText.includes(fingerprintTag.toLowerCase());
 
   // Tầng 2: Kiểm tra ngữ nghĩa địa danh chiến dịch & chủ đề du lịch trong URL / oEmbed Title / Hook
   const travelAndDestinationKeywords = [
@@ -822,7 +866,25 @@ export async function registerResellerTikTokPost(params: {
   // Cào số liệu thật qua TikWM API (fallback oEmbed) trước khi kiểm chứng 3 tầng AI
   const metrics = await scrapeTikTokEngagement(params.tiktokUrl);
 
+  // Kiểm tra xem URL (hoặc videoId đã phân giải) có nằm trong danh sách Link TikTok Test do Admin cấu hình không
+  let adminTestLink = null;
+  if (adminClient) {
+    try {
+      adminTestLink = await findMatchingAdminTikTokTestLink(
+        adminClient,
+        params.tiktokUrl,
+        {
+          campaignId: resolvedCampaignId,
+          resolvedVideoId: metrics.videoId,
+        },
+      );
+    } catch {
+      adminTestLink = null;
+    }
+  }
+
   if (
+    !adminTestLink &&
     metrics.videoExists === false &&
     isProductionMode() &&
     !isDemoSimulatorEnabled()
@@ -834,6 +896,10 @@ export async function registerResellerTikTokPost(params: {
     };
   }
 
+  const additionalAcceptedTags = resolvedCampaignId
+    ? [generateContentFingerprintTag(null, resolvedCampaignId)]
+    : [];
+
   // Bước kiểm chứng 3 tầng với Video AI đã gen
   const verification = verifyTikTokVideoContent({
     tiktokUrl: params.tiktokUrl,
@@ -842,6 +908,9 @@ export async function registerResellerTikTokPost(params: {
     campaignId: resolvedCampaignId,
     matchedContentHook: matchedHook,
     matchedCampaignName,
+    isAdminTestLink: Boolean(adminTestLink),
+    adminTestLinkLabel: adminTestLink?.label ?? null,
+    additionalAcceptedTags,
   });
 
   if (!verification.verified) {
@@ -860,9 +929,11 @@ export async function registerResellerTikTokPost(params: {
 
   const effectiveTitle = hasRealTitle
     ? metrics.title
-    : matchedHook
-      ? `${matchedHook} ${verification.fingerprintTag}`
-      : `${metrics.title || DEFAULT_TIKTOK_DEV_TITLE} ${verification.fingerprintTag}`;
+    : adminTestLink?.label
+      ? `${adminTestLink.label} ${verification.fingerprintTag}`
+      : matchedHook
+        ? `${matchedHook} ${verification.fingerprintTag}`
+        : `${metrics.title || DEFAULT_TIKTOK_DEV_TITLE} ${verification.fingerprintTag}`;
 
   // T1.2: Chỉ dùng số liệu Click / Đơn / Hoa hồng thật từ Database (0 nếu chưa có)
   const initialClicks = campaignClicksCount;
@@ -876,6 +947,7 @@ export async function registerResellerTikTokPost(params: {
     tikwm_synced: metrics.metricsSource === "tikwm_live",
     tikwm_error: metrics.tikwmError ?? null,
     oembed_synced: metrics.metricsSource === "oembed_only",
+    isAdminTestLink: Boolean(adminTestLink),
     extracted_at: nowIso,
     title: effectiveTitle,
     authorName: metrics.authorUsername,

@@ -7,6 +7,7 @@ import {
   CreditCard,
   ShieldAlert,
   Users,
+  Video,
   LogOut,
   ExternalLink,
   Shield,
@@ -53,6 +54,12 @@ export function AdminNavbar({
       label: "Quản lý đối tác",
       icon: Users,
       active: pathname.startsWith(`${root}/partners`),
+    },
+    {
+      href: `${root}/tiktok-test`,
+      label: "Link TikTok Test",
+      icon: Video,
+      active: pathname.startsWith(`${root}/tiktok-test`),
     },
   ];
 

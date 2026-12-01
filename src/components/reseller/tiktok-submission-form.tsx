@@ -22,7 +22,10 @@ import {
   Flame,
   FlaskConical,
   RefreshCw,
+  Copy,
+  Check,
 } from "lucide-react";
+import type { AdminTikTokTestLink } from "@/src/lib/tiktok/admin-test-links";
 
 type TikTokMetricsSource = "tikwm_live" | "oembed_only" | "dev_simulated";
 
@@ -87,8 +90,18 @@ interface TikTokSubmissionFormProps {
   className?: string;
 }
 
-function computeClientFingerprintTag(contentId?: string, campaignId?: string): string {
-  const source = (contentId || campaignId || "TRAVEL").replace(/[^a-zA-Z0-9]/g, "");
+const UUID_PATTERN =
+  /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
+
+export function computeClientFingerprintTag(
+  contentId?: string,
+  campaignId?: string,
+): string {
+  const validContentId =
+    contentId && UUID_PATTERN.test(contentId.trim())
+      ? contentId.trim()
+      : undefined;
+  const source = (validContentId || campaignId || "TRAVEL").replace(/[^a-zA-Z0-9]/g, "");
   const shortCode = (source.slice(0, 6) || "TRAVEL").toUpperCase();
   return `#TL_${shortCode}`;
 }
@@ -199,10 +212,12 @@ export function TikTokSubmissionForm({
   const [failedVerification, setFailedVerification] = useState<TikTokContentVerification | null>(null);
   const [successPost, setSuccessPost] = useState<TikTokPost | null>(null);
   const [recentPosts, setRecentPosts] = useState<TikTokPost[]>([]);
+  const [adminTestLinks, setAdminTestLinks] = useState<AdminTikTokTestLink[]>([]);
+  const [copiedFingerprint, setCopiedFingerprint] = useState(false);
 
   const fingerprintTag = computeClientFingerprintTag(contentId, campaignId);
 
-  // Fetch danh sách post gần đây
+  // Fetch danh sách post gần đây và danh sách link TikTok test do Admin cấu hình
   useEffect(() => {
     let mounted = true;
     const fetchRecent = async () => {
@@ -224,11 +239,37 @@ export function TikTokSubmissionForm({
         // silent fail
       }
     };
+    const fetchAdminTestLinks = async () => {
+      try {
+        const query = campaignId
+          ? `?campaignId=${encodeURIComponent(campaignId)}`
+          : "";
+        const res = await fetch(`/api/reseller/tiktok-test-links${query}`);
+        if (!res.ok) return;
+        const data = await res.json();
+        if (mounted && data.success && Array.isArray(data.data)) {
+          setAdminTestLinks(data.data);
+        }
+      } catch {
+        // silent fail
+      }
+    };
     fetchRecent();
+    fetchAdminTestLinks();
     return () => {
       mounted = false;
     };
   }, [resellerId, campaignId]);
+
+  const handleCopyFingerprint = async () => {
+    try {
+      await navigator.clipboard.writeText(fingerprintTag);
+      setCopiedFingerprint(true);
+      setTimeout(() => setCopiedFingerprint(false), 1800);
+    } catch {
+      // ignore clipboard errors
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -411,8 +452,63 @@ export function TikTokSubmissionForm({
           <code className="rounded bg-emerald-100/80 px-1.5 py-0.5 font-bold text-emerald-800">
             {fingerprintTag}
           </code>
+          <button
+            type="button"
+            onClick={handleCopyFingerprint}
+            title="Copy mã vân tay Video AI"
+            className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-0.5 text-[11px] font-medium text-slate-700 hover:bg-slate-100 transition cursor-pointer"
+          >
+            {copiedFingerprint ? (
+              <>
+                <Check className="h-3 w-3 text-emerald-600" />
+                <span>Đã copy</span>
+              </>
+            ) : (
+              <>
+                <Copy className="h-3 w-3" />
+                <span>Copy</span>
+              </>
+            )}
+          </button>
         </div>
       </div>
+
+      {/* Hộp Link TikTok Test từ Admin (Cho phép chọn nhanh mà không cần tự quay/đăng video) */}
+      {adminTestLinks.length > 0 && (
+        <div className="mt-4 rounded-xl border border-emerald-200/80 bg-emerald-50/40 p-3.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-xs font-semibold text-emerald-950">
+              <Video className="h-4 w-4 text-emerald-600 shrink-0" />
+              <span>Link TikTok Test từ Admin (Không cần tự đăng video):</span>
+            </div>
+            <span className="text-[11px] text-emerald-700">
+              Bấm chọn để điền nhanh link & đối soát 100%
+            </span>
+          </div>
+          <div className="mt-2.5 flex flex-wrap gap-2">
+            {adminTestLinks.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                title={item.note || item.tiktokUrl}
+                onClick={() => {
+                  setError(null);
+                  setFailedVerification(null);
+                  setSimMessage(null);
+                  setSyncMessage(null);
+                  setSyncError(null);
+                  setSuccessPost(null);
+                  setUrl(item.tiktokUrl);
+                }}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-300 bg-white px-3 py-1.5 text-xs font-semibold text-emerald-800 shadow-2xs hover:bg-emerald-100/70 transition cursor-pointer"
+              >
+                <ShieldCheck className="h-3.5 w-3.5 text-emerald-600" />
+                <span>{item.label}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Hộp hỗ trợ Demo Môi Trường Dev (Chỉ bật khi NEXT_PUBLIC_ENABLE_DEMO_SIMULATOR=true) */}
       {isDemoSimulatorEnabled && (
@@ -498,10 +594,22 @@ export function TikTokSubmissionForm({
                   </span>
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-1 text-slate-600 pt-1">
-                  <div>❌ Mã vân tay ({failedVerification.fingerprintTag}): Không khớp</div>
-                  <div>❌ Ngữ nghĩa Kịch bản & Địa danh: Sai chủ đề</div>
-                  <div>❌ Thời lượng & Khung dọc 9:16: Không khớp</div>
-                  <div>❌ Khung hình Tour End-Card AI: Không tìm thấy</div>
+                  <div>
+                    {failedVerification.checks.fingerprintMatched ? "✅" : "❌"} Mã vân tay ({failedVerification.fingerprintTag}):{" "}
+                    {failedVerification.checks.fingerprintMatched ? "Đã khớp" : "Không khớp"}
+                  </div>
+                  <div>
+                    {failedVerification.checks.semanticScriptMatched ? "✅" : "❌"} Ngữ nghĩa Kịch bản & Địa danh:{" "}
+                    {failedVerification.checks.semanticScriptMatched ? "Khớp chủ đề" : "Sai chủ đề"}
+                  </div>
+                  <div>
+                    {failedVerification.checks.durationAndFormatMatched ? "✅" : "❌"} Thời lượng & Khung dọc 9:16:{" "}
+                    {failedVerification.checks.durationAndFormatMatched ? "Hợp lệ" : "Không khớp"}
+                  </div>
+                  <div>
+                    {failedVerification.checks.visualEndCardMatched ? "✅" : "❌"} Khung hình Tour End-Card AI:{" "}
+                    {failedVerification.checks.visualEndCardMatched ? "Hợp lệ" : "Không tìm thấy"}
+                  </div>
                 </div>
               </div>
             )}

@@ -6,7 +6,10 @@ import { Button } from "@/src/components/ui/button";
 import { VideoPlayer } from "@/src/components/video-player";
 import { playableVideoUrl, videoFilename } from "@/src/lib/video-delivery";
 import { VideoPostingTipsModal } from "@/src/components/merchant/video-posting-tips-modal";
-import { TikTokSubmissionForm } from "./tiktok-submission-form";
+import {
+  TikTokSubmissionForm,
+  computeClientFingerprintTag,
+} from "./tiktok-submission-form";
 import { FeedNotice } from "./feed-states";
 import {
   getVideoSourceBadgeLabel,
@@ -256,8 +259,22 @@ export function ContentKit({ variants, contentStatus, contentReason, campaignId,
               <VideoPlayer videoId={selected.id} videoUrl={selected.videoUrl} title={campaignName || `Video chiến dịch ${campaignId}`} />
               <PostingTipsAction key={`${campaignId}:${selected.id}`} />
             </div>
-            {(["hook", "script", "caption", "cta"] as const).map((field) => <CopyField key={`${selected.id}-${field}`}
-              label={field === "cta" ? "CTA" : field.charAt(0).toUpperCase() + field.slice(1)} value={selected[field]} />)}
+            {(["hook", "script", "caption", "cta"] as const).map((field) => {
+              let fieldValue = selected[field];
+              if (field === "caption" && fieldValue?.trim()) {
+                const tag = computeClientFingerprintTag(selected.id, campaignId);
+                if (!/#tl_[a-z0-9]+/i.test(fieldValue)) {
+                  fieldValue = `${fieldValue.trim()} ${tag}`;
+                }
+              }
+              return (
+                <CopyField
+                  key={`${selected.id}-${field}`}
+                  label={field === "cta" ? "CTA" : field.charAt(0).toUpperCase() + field.slice(1)}
+                  value={fieldValue}
+                />
+              );
+            })}
             <CopyCtaWithLink key={selected.id} cta={selected.cta} />
           </div>
           <section className="mt-5 rounded-xl border border-border bg-white p-4 sm:p-5" aria-label="Đăng lên Telegram">
