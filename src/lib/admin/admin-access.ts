@@ -56,7 +56,16 @@ export const getAdminPortalAccess = cache(async (): Promise<AdminPortalAccessRes
       .eq("id", user.id)
       .maybeSingle();
 
-    if (adminQueryError) {
+    const adminErrorCode =
+      adminQueryError && typeof adminQueryError === "object" && "code" in adminQueryError
+        ? String((adminQueryError as { code?: unknown }).code || "")
+        : "";
+    const isPermissionOrMissingTableError =
+      adminErrorCode === "42501" ||
+      adminErrorCode === "42P01" ||
+      adminErrorCode === "PGRST205";
+
+    if (adminQueryError && !isPermissionOrMissingTableError) {
       console.warn("[AdminPortal] Lỗi truy vấn bảng admins:", adminQueryError.message);
       if (process.env.NODE_ENV !== "production") {
         return {
@@ -73,7 +82,14 @@ export const getAdminPortalAccess = cache(async (): Promise<AdminPortalAccessRes
       return { status: "unavailable", reason: "Lỗi kiểm tra quyền hạn Super Admin." };
     }
 
-    if (!adminRecord) {
+    if (adminQueryError) {
+      console.warn(
+        "[AdminPortal] Bỏ qua lỗi phân quyền/schema bảng admins để kiểm tra metadata:",
+        adminQueryError.message,
+      );
+    }
+
+    if (adminQueryError || !adminRecord) {
       const userRole = user.user_metadata?.role || user.app_metadata?.role;
       const emailLower = (user.email || "").toLowerCase();
       const isRecognizedAdmin =
