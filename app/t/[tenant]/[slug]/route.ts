@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { getPublicOrigin } from "@/src/lib/public-origin";
 
 type RouteContext = {
   params: Promise<{
@@ -10,10 +11,11 @@ type RouteContext = {
 export async function GET(request: Request, context: RouteContext) {
   const { tenant, slug } = await context.params;
   const requestUrl = new URL(request.url);
+  const publicOrigin = getPublicOrigin(request);
 
   const destination = new URL(
     `/storefront/${encodeURIComponent(tenant)}/${encodeURIComponent(slug)}`,
-    requestUrl.origin,
+    publicOrigin,
   );
 
   requestUrl.searchParams.forEach((val, key) => {

@@ -2,6 +2,10 @@ import { NextResponse, after } from "next/server";
 import { createAdminClient } from "@/src/lib/supabase/admin";
 import { parseUserAgent } from "@/src/lib/tracking/ua-parser";
 import { checkClickRateLimit } from "@/src/lib/tracking/rate-limiter";
+import {
+  getPublicOrigin,
+  resolveStorefrontDestination,
+} from "@/src/lib/public-origin";
 
 type RouteContext = {
   params: Promise<{
@@ -10,12 +14,14 @@ type RouteContext = {
 };
 
 export async function GET(request: Request, context: RouteContext) {
+  const publicOrigin = getPublicOrigin(request);
+
   try {
     const { code } = await context.params;
     const cleanCode = typeof code === "string" ? code.trim() : "";
 
     if (!cleanCode) {
-      return NextResponse.redirect(new URL("/?error=invalid_tracking_code", request.url), 302);
+      return NextResponse.redirect(new URL("/?error=invalid_tracking_code", publicOrigin), 302);
     }
 
     const adminClient = createAdminClient();
@@ -29,7 +35,7 @@ export async function GET(request: Request, context: RouteContext) {
 
     if (error || !link || !link.is_active) {
       return NextResponse.redirect(
-        new URL("/?error=link_not_found_or_inactive", request.url),
+        new URL("/?error=link_not_found_or_inactive", publicOrigin),
         302,
       );
     }
@@ -86,33 +92,23 @@ export async function GET(request: Request, context: RouteContext) {
     // 4. HTTP 302 Redirect an toàn đến trang Storefront hoặc trang thanh toán chính thức của Merchant
     // Lưu ý: Luôn luôn chuyển hướng 302 kể cả với Bot hoặc spam để bảo đảm OpenGraph Preview trên MXH không bị lỗi
     try {
-      let targetDest = link.destination_url;
+      const targetDest = resolveStorefrontDestination(
+        link.destination_url,
+        publicOrigin,
+        {
+          resellerId: link.reseller_id,
+          campaignId: link.campaign_id,
+          productId: link.product_id,
+        },
+      );
 
-      // Graceful Fallback: Nếu destination_url chứa mock domain checkout.sunworld.vn, tự động chuyển về Storefront chính thức
-      if (targetDest.includes("checkout.sunworld.vn")) {
-        try {
-          const parsed = new URL(targetDest);
-          const pathParts = parsed.pathname.split("/").filter(Boolean);
-          const slug = pathParts[pathParts.length - 1] || "nguhanhson-01";
-          const requestOrigin = new URL(request.url).origin;
-
-          const storefrontUrl = new URL(`/storefront/sunworld/${slug}`, requestOrigin);
-          parsed.searchParams.forEach((val, key) => {
-            storefrontUrl.searchParams.set(key, val);
-          });
-          targetDest = storefrontUrl.toString();
-        } catch {
-          // Giữ nguyên targetDest nếu lỗi parse
-        }
-      }
-
-      const redirectUrl = new URL(targetDest, request.url);
+      const redirectUrl = new URL(targetDest, publicOrigin);
       return NextResponse.redirect(redirectUrl.toString(), 302);
     } catch {
-      return NextResponse.redirect(new URL("/?error=invalid_destination_url", request.url), 302);
+      return NextResponse.redirect(new URL("/?error=invalid_destination_url", publicOrigin), 302);
     }
   } catch (error) {
     console.error("[Tracking] Lỗi router chuyển hướng:", error);
-    return NextResponse.redirect(new URL("/?error=redirect_failed", request.url), 302);
+    return NextResponse.redirect(new URL("/?error=redirect_failed", publicOrigin), 302);
   }
 }

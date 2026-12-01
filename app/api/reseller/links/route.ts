@@ -2,6 +2,7 @@ import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { createAdminClient } from "@/src/lib/supabase/admin";
 import { createClient } from "@/src/lib/supabase/server";
+import { getPublicOrigin } from "@/src/lib/public-origin";
 
 const UUID_PATTERN = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 
@@ -113,10 +114,17 @@ export async function GET(request: Request) {
     }
 
     const totalCount = count ?? 0;
+    const publicOrigin = getPublicOrigin(request);
+    const normalizedLinks = (links || []).map((link) => ({
+      ...link,
+      short_url: link.unique_code
+        ? `${publicOrigin}/r/${link.unique_code}`
+        : link.short_url,
+    }));
 
     return NextResponse.json({
       success: true,
-      data: links || [],
+      data: normalizedLinks,
       pagination: {
         page,
         limit,

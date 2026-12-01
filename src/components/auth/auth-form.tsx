@@ -24,7 +24,7 @@ const URL_ERROR_MESSAGES: Record<string, string> = {
   "auth-callback-failed":
     "Xác thực OAuth chưa hoàn tất hoặc mã phiên đã hết hạn. Vui lòng thử lại hoặc sử dụng Đăng nhập nhanh 1-Click bên dưới.",
   "portal-access-unavailable":
-    "Đã xác thực tài khoản nhưng chưa tìm thấy hoặc chưa thể khởi tạo hồ sơ phân hệ. Vui lòng chọn đúng vai trò bên dưới và thử lại.",
+    "Đã xác thực tài khoản nhưng chưa tìm thấy hồ sơ phân hệ cho tài khoản này. Vui lòng kiểm tra lại tài khoản hoặc liên hệ quản trị viên.",
   "oauth-provider-disabled":
     "Đăng nhập mạng xã hội (Google / Facebook / TikTok) chưa được bật Client ID trên Supabase hiện tại. Bạn có thể dùng Đăng nhập nhanh 1-Click theo vai trò ngay bên dưới!",
   "oauth-access-denied":
@@ -179,7 +179,7 @@ export function AuthForm({
         typeof window !== "undefined" ? window.location.origin : undefined;
       const result = await initiateOAuthSignIn({
         provider,
-        role: selectedRole,
+        role: register ? selectedRole : undefined,
         next,
         origin,
       });
@@ -445,38 +445,6 @@ export function AuthForm({
         <div className="auth-divider" role="separator">
           <span>Hoặc tiếp tục với</span>
         </div>
-
-        {!register && (
-          <div className="auth-oauth-role-bar" aria-label="Vai trò khi đăng nhập mạng xã hội">
-            <span className="auth-oauth-role-label">Vai trò OAuth:</span>
-            <div className="auth-oauth-role-pills">
-              <button
-                type="button"
-                className={`auth-role-pill ${selectedRole === "merchant" ? "active" : ""}`}
-                onClick={() => setSelectedRole("merchant")}
-              >
-                <Building2 size={13} />
-                Doanh nghiệp
-              </button>
-              <button
-                type="button"
-                className={`auth-role-pill ${selectedRole === "reseller" ? "active" : ""}`}
-                onClick={() => setSelectedRole("reseller")}
-              >
-                <Users size={13} />
-                Cộng tác viên
-              </button>
-              <button
-                type="button"
-                className={`auth-role-pill ${selectedRole === "admin" ? "active" : ""}`}
-                onClick={() => setSelectedRole("admin")}
-              >
-                <ShieldCheck size={13} />
-                Quản trị
-              </button>
-            </div>
-          </div>
-        )}
 
         <div className="auth-social-buttons">
           <button

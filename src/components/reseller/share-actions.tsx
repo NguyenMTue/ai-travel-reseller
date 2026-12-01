@@ -21,7 +21,9 @@ export function ShareActions({ url, details, preview }: { url: string; details?:
 function ShareActionsState({ url, details, preview, sessionKey, invalidated }: {
   url: string; details?: PosterDetails; preview: boolean; sessionKey?: string; invalidated: boolean;
 }) {
-  const [ready, setReady] = useState(preview);
+  const [ready, setReady] = useState(
+    preview || Boolean(sessionKey && !hasSupabaseConfig),
+  );
   const [expired, setExpired] = useState(false);
   const [busy, setBusy] = useState<"link" | "poster" | "file" | null>(null);
   const [feedback, setFeedback] = useState<{ text: string; error?: boolean }>({ text: "" });

@@ -136,10 +136,12 @@ export async function ensureUserPortalProfile(
     const metadataRole =
       user.user_metadata?.role || user.app_metadata?.role || null;
 
-    const targetRole: Portal =
-      explicitRole ||
-      existingRole ||
-      normalizePortalRole(metadataRole, options?.requestedNext, user.email);
+    const targetRole: Portal = explicitRole
+      ? explicitRole ||
+        existingRole ||
+        normalizePortalRole(metadataRole, options?.requestedNext, user.email)
+      : existingRole ||
+        normalizePortalRole(metadataRole, options?.requestedNext, user.email);
 
     const fullName = (
       user.user_metadata?.full_name ||
@@ -471,13 +473,7 @@ export async function initiateOAuthSignIn(input: {
       input.role &&
       ["merchant", "reseller", "admin"].includes(input.role.toLowerCase())
         ? input.role.toLowerCase()
-        : safeNext?.startsWith("/admin")
-          ? "admin"
-          : safeNext?.startsWith("/merchant")
-            ? "merchant"
-            : safeNext?.startsWith("/reseller")
-              ? "reseller"
-              : "";
+        : "";
 
     if (normalizedRole) {
       callbackUrl.searchParams.set("role", normalizedRole);

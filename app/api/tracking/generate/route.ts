@@ -4,6 +4,10 @@ import { NextResponse } from "next/server";
 
 import { createAdminClient } from "@/src/lib/supabase/admin";
 import { createClient } from "@/src/lib/supabase/server";
+import {
+  getPublicOrigin,
+  resolveStorefrontDestination,
+} from "@/src/lib/public-origin";
 
 const UUID_PATTERN =
   /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
@@ -38,38 +42,6 @@ function appendTrackingParams(rawUrl: string, resellerId: string, campaignId: st
     // Fallback nếu rawUrl là đường dẫn tương đối
     const separator = rawUrl.includes("?") ? "&" : "?";
     return `${rawUrl}${separator}ref=${encodeURIComponent(resellerId)}&campaign=${encodeURIComponent(campaignId)}&utm_source=reseller_affiliate`;
-  }
-}
-
-function getBaseUrl(request: Request): string {
-  // 1. Ưu tiên biến môi trường chính thức của dự án (Public Domain)
-  const envUrl =
-    process.env.NEXT_PUBLIC_APP_URL ||
-    process.env.APP_URL ||
-    (process.env.VERCEL_PROJECT_PRODUCTION_URL
-      ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
-      : undefined) ||
-    (process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : undefined);
-
-  if (envUrl) {
-    return envUrl.replace(/\/+$/, "");
-  }
-
-  // 2. Khi chạy sau Reverse Proxy (Vercel, Cloudflare, Nginx), xác thực và chuẩn hóa host chống Header Injection
-  const forwardedHost = request.headers.get("x-forwarded-host");
-  const forwardedProto = request.headers.get("x-forwarded-proto") || "https";
-  if (forwardedHost) {
-    const rawHost = forwardedHost.split(",")[0].trim();
-    if (/^[a-zA-Z0-9.-]+(?::[0-9]+)?$/.test(rawHost)) {
-      return `${forwardedProto}://${rawHost}`;
-    }
-  }
-
-  // 3. Fallback an toàn cho môi trường dev local
-  try {
-    return new URL(request.url).origin;
-  } catch {
-    return "http://localhost:3000";
   }
 }
 
@@ -245,6 +217,8 @@ export async function POST(request: Request) {
       .eq("reseller_id", resellerId)
       .eq("campaign_id", campaignId)
       .eq("product_id", productId)
+      .order("created_at", { ascending: false })
+      .limit(1)
       .maybeSingle();
 
     if (existingLink) {
@@ -255,15 +229,33 @@ export async function POST(request: Request) {
         );
       }
 
-      const baseUrl = getBaseUrl(request);
+      const baseUrl = getPublicOrigin(request);
       const currentShortUrl = `${baseUrl}/r/${existingLink.unique_code}`;
+      const currentDestinationUrl = resolveStorefrontDestination(
+        existingLink.destination_url,
+        baseUrl,
+        {
+          productName: product.name,
+          productId,
+          resellerId,
+          campaignId,
+        },
+      );
 
-      // Tự động đồng bộ short_url mới trong DB nếu trước đó lưu localhost/domain khác
-      if (hasServiceRoleKey && existingLink.short_url !== currentShortUrl) {
+      // Tự động đồng bộ short_url / destination_url mới trong DB nếu trước đó lưu localhost/domain cũ
+      if (
+        hasServiceRoleKey &&
+        (existingLink.short_url !== currentShortUrl ||
+          existingLink.destination_url !== currentDestinationUrl)
+      ) {
         void Promise.resolve(
           dbClient
             .from("affiliate_links")
-            .update({ short_url: currentShortUrl, updated_at: new Date().toISOString() })
+            .update({
+              short_url: currentShortUrl,
+              destination_url: currentDestinationUrl,
+              updated_at: new Date().toISOString(),
+            })
             .eq("id", existingLink.id)
         ).catch(() => {});
       }
@@ -274,7 +266,7 @@ export async function POST(request: Request) {
           id: existingLink.id,
           unique_code: existingLink.unique_code,
           short_url: currentShortUrl,
-          destination_url: existingLink.destination_url,
+          destination_url: currentDestinationUrl,
           clicks_count: existingLink.clicks_count,
           created_at: existingLink.created_at,
           is_existing: true,
@@ -283,23 +275,21 @@ export async function POST(request: Request) {
     }
 
     // 6. Xác định Destination URL (Ưu tiên Official Checkout hoặc Storefront của Doanh nghiệp)
-    const baseUrl = getBaseUrl(request);
-    let targetUrl = product.payment_url?.trim() || product.booking_url?.trim();
+    const baseUrl = getPublicOrigin(request);
+    const rawTarget = product.payment_url?.trim() || product.booking_url?.trim() || "";
 
-    if (!targetUrl || targetUrl.includes("checkout.sunworld.vn")) {
-      // Tự động chuyển hướng về Storefront Tour chính thức của Doanh nghiệp
-      const productSlug = product.name?.toLowerCase().includes("ngũ hành sơn")
-        ? "nguhanhson-01"
-        : (product.name ? product.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") : productId);
-      targetUrl = `${baseUrl}/storefront/sunworld/${productSlug}`;
-    } else if (!targetUrl.startsWith("http://") && !targetUrl.startsWith("https://")) {
+    if (rawTarget && !rawTarget.startsWith("http://") && !rawTarget.startsWith("https://")) {
       return NextResponse.json(
         { error: "Product does not have a valid official payment or booking URL configured" },
         { status: 400 },
       );
     }
 
-    const destinationUrl = appendTrackingParams(targetUrl, resellerId, campaignId);
+    const resolvedTarget = resolveStorefrontDestination(rawTarget, baseUrl, {
+      productName: product.name,
+      productId,
+    });
+    const destinationUrl = appendTrackingParams(resolvedTarget, resellerId, campaignId);
 
     // 7. Sinh unique_code đảm bảo không trùng
     let uniqueCode = generateUniqueCode(8);

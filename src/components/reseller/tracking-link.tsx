@@ -142,7 +142,16 @@ function TrackingLinkDialog({ input, request = requestLiveTrackingLink, preview 
             <label htmlFor="tracking-url" className={styles.label}>Link tiếp thị{preview ? " mô phỏng" : ""}</label>
             <textarea ref={manual} id="tracking-url" value={result.shortUrl} readOnly rows={3} className={styles.url} />
             {trackingUrlAudience(result.shortUrl) === "local" && <p role="note" className={styles.message}>Link localhost/mạng nội bộ chỉ dùng kiểm thử local, chưa dùng để chia sẻ công khai. Không tự đổi domain của link đã lưu.</p>}
-            <div className={styles.actions}><Button onClick={copyLink} disabled={copy === "pending"}>{copy === "pending" ? "Đang sao chép link…" : "Copy link"}</Button></div>
+            <div className={styles.actions}>
+              <Button onClick={copyLink} disabled={copy === "pending"}>{copy === "pending" ? "Đang sao chép link…" : "Copy link"}</Button>
+              {!preview && (
+                <Button asChild variant="outline">
+                  <a href={result.shortUrl} target="_blank" rel="noopener noreferrer">
+                    Mở trang thanh toán ↗
+                  </a>
+                </Button>
+              )}
+            </div>
             <p role="status" aria-live="polite" className={styles.hint}>{copy === "success" ? "Đã sao chép link." : ""}</p>
             {copy === "error" && <div className={styles.message} role="alert">
               <p>Không thể sao chép link. Chọn nội dung rồi dùng Ctrl+C hoặc lệnh Sao chép của thiết bị.</p>

@@ -4,9 +4,11 @@ import { cookies } from "next/headers";
 import { resolveLoginDestination } from "@/src/lib/portal-access";
 import { createPortalAccessSource } from "@/src/lib/portal-access-source";
 import { ensureUserPortalProfile } from "@/app/actions/auth";
+import { getPublicOrigin } from "@/src/lib/public-origin";
 
 export async function GET(request: Request) {
-  const { searchParams, origin } = new URL(request.url);
+  const { searchParams } = new URL(request.url);
+  const origin = getPublicOrigin(request);
 
   // Code dùng để xác thực email hoặc OAuth (PKCE)
   const code = searchParams.get("code");
