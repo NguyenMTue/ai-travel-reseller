@@ -967,21 +967,12 @@ export async function executeAutoVideoPipeline(
       step: "Đang tải video lên Supabase Storage bucket campaign-videos",
     });
 
-    // 4. Lưu bản sao MP4 vào public/videos/ (đảm bảo phát được 100% trên trình duyệt) và upload lên Supabase Storage bucket `campaign-videos`
+    // 4. T2.3: Ưu tiên upload lên Supabase Storage bucket `campaign-videos`;
+    // chỉ lưu bản sao public/videos/ ở Dev hoặc fallback nếu Storage lỗi (không crash nếu container read-only)
     const timestamp = Date.now();
     const localFilename = `auto-review-${timestamp}.mp4`;
     const storagePath = `${effectiveInput.campaignId}/${localFilename}`;
-    let uploadedVideoUrl = `/videos/${localFilename}`;
-
-    if (videoBuffer && videoBuffer.length > 500) {
-      try {
-        const publicVideosDir = path.join(process.cwd(), "public", "videos");
-        await fs.mkdir(publicVideosDir, { recursive: true });
-        await fs.writeFile(path.join(publicVideosDir, localFilename), videoBuffer);
-      } catch (localWriteErr) {
-        console.warn("[AUTO_PIPELINE] Could not write local video copy:", localWriteErr);
-      }
-    }
+    let uploadedVideoUrl = "";
 
     try {
       const { data: uploadData, error: uploadErr } = await adminClient.storage
@@ -991,16 +982,36 @@ export async function executeAutoVideoPipeline(
           upsert: true,
         });
 
-      if (!uploadErr && uploadData?.path) {
+      if (!uploadErr) {
+        const uploadedPath = uploadData?.path || storagePath;
         const { data: urlData } = adminClient.storage
           .from("campaign-videos")
-          .getPublicUrl(uploadData.path);
+          .getPublicUrl(uploadedPath);
         if (urlData?.publicUrl) {
           uploadedVideoUrl = urlData.publicUrl;
         }
       }
     } catch (storageErr) {
-      console.warn("[AUTO_PIPELINE] Storage upload error, using local reference:", storageErr);
+      console.warn("[AUTO_PIPELINE] Storage upload error, falling back to local copy:", storageErr);
+    }
+
+    if (process.env.NODE_ENV !== "production" || !uploadedVideoUrl) {
+      if (videoBuffer && videoBuffer.length > 500) {
+        try {
+          const publicVideosDir = path.join(process.cwd(), "public", "videos");
+          await fs.mkdir(publicVideosDir, { recursive: true });
+          await fs.writeFile(path.join(publicVideosDir, localFilename), videoBuffer);
+          if (!uploadedVideoUrl) {
+            uploadedVideoUrl = `/videos/${localFilename}`;
+          }
+        } catch (localWriteErr) {
+          console.warn("[AUTO_PIPELINE] Could not write local video copy:", localWriteErr);
+        }
+      }
+    }
+
+    if (!uploadedVideoUrl) {
+      uploadedVideoUrl = `/videos/${localFilename}`;
     }
 
     // 5. Chèn bản ghi mới vào bảng `contents` với trạng thái `pending`

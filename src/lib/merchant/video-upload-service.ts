@@ -428,25 +428,7 @@ export async function uploadMerchantOwnVideoAndGenerateCopy(
     const timestamp = Date.now();
     const filename = `merchant-upload-${slug}-${timestamp}${ext}`;
 
-    let localVideoUrl = "";
-    try {
-      const publicVideosDir = path.join(process.cwd(), "public", "videos");
-      await fs.mkdir(publicVideosDir, { recursive: true });
-      const localFilePath = path.join(publicVideosDir, filename);
-      await fs.writeFile(localFilePath, input.videoBuffer);
-      localVideoUrl = `/videos/${filename}`;
-    } catch (fsErr: unknown) {
-      console.warn(
-        "[Video Upload Service] Không thể ghi file vào public/videos/:",
-        fsErr instanceof Error ? fsErr.message : fsErr,
-      );
-    }
-
-    // Thử tải lên Supabase Storage `campaign-videos` nếu khả dụng, ưu tiên hoặc fallback về `/videos/<filename>`
-    if (localVideoUrl) {
-      finalVideoUrl = localVideoUrl;
-    }
-
+    // T2.3: Ưu tiên lưu và trả URL Public từ Supabase Storage (`campaign-videos`) cho môi trường Cloud/Docker
     try {
       if (client.storage && typeof client.storage.from === "function") {
         const contentType =
@@ -463,7 +445,7 @@ export async function uploadMerchantOwnVideoAndGenerateCopy(
             upsert: true,
           });
 
-        if (!uploadError && !localVideoUrl) {
+        if (!uploadError) {
           const { data: publicUrlData } = client.storage
             .from("campaign-videos")
             .getPublicUrl(filename);
@@ -473,7 +455,28 @@ export async function uploadMerchantOwnVideoAndGenerateCopy(
         }
       }
     } catch {
-      // Giữ nguyên localVideoUrl nếu Supabase Storage chưa bật
+      // Fallback sang bản sao cục bộ bên dưới nếu Supabase Storage chưa bật
+    }
+
+    // Lưu bản sao cục bộ khi ở môi trường Dev hoặc khi upload Storage thất bại (an toàn nếu filesystem chỉ đọc)
+    if (process.env.NODE_ENV !== "production" || !finalVideoUrl) {
+      let localVideoUrl = "";
+      try {
+        const publicVideosDir = path.join(process.cwd(), "public", "videos");
+        await fs.mkdir(publicVideosDir, { recursive: true });
+        const localFilePath = path.join(publicVideosDir, filename);
+        await fs.writeFile(localFilePath, input.videoBuffer);
+        localVideoUrl = `/videos/${filename}`;
+      } catch (fsErr: unknown) {
+        console.warn(
+          "[Video Upload Service] Không thể ghi file vào public/videos/:",
+          fsErr instanceof Error ? fsErr.message : fsErr,
+        );
+      }
+
+      if (!finalVideoUrl && localVideoUrl) {
+        finalVideoUrl = localVideoUrl;
+      }
     }
 
     if (!finalVideoUrl) {

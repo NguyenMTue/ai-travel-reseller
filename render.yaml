@@ -1,0 +1,46 @@
+services:
+  - type: web
+    name: ai-travel-reseller
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    plan: free
+    region: singapore
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: "3000"
+      - key: HOSTNAME
+        value: 0.0.0.0
+      - key: FFMPEG_PATH
+        value: /usr/bin/ffmpeg
+      - key: NEXT_PUBLIC_ENABLE_DEMO_SIMULATOR
+        value: "false"
+      - key: ENABLE_DEMO_SIMULATOR
+        value: "false"
+      - key: MUSE2API_MODEL
+        value: muse-video
+      - key: MUSE2API_TIMEOUT_MS
+        value: "180000"
+      - key: CRON_SECRET
+        generateValue: true
+      - key: NEXT_PUBLIC_SUPABASE_URL
+        sync: false
+      - key: NEXT_PUBLIC_SUPABASE_ANON_KEY
+        sync: false
+      - key: NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
+      - key: NEXT_PUBLIC_APP_URL
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GROQ_API_KEY
+        sync: false
+      - key: MUSE2API_BASE_URL
+        sync: false
+      - key: MUSE2API_KEY
+        sync: false
