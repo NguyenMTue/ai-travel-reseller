@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { getResellerAccess } from "@/src/lib/reseller/server";
 import { ResellerAccessNotice } from "@/src/components/reseller/access-notice";
 import { ResellerLibraryView, type ResellerMediaItem } from "@/src/components/reseller/library-view";
+import { normalizeVietnameseProductDiacritics } from "@/src/lib/video-engine/ugc-script-generator";
 
 export const metadata = {
   title: "Thư viện Media & Video AI | Cộng tác viên",
@@ -67,16 +68,16 @@ export default async function ResellerLibraryPage() {
       return {
         id: c.id,
         campaignId: c.campaign_id,
-        campaignName: cmp?.name || "Chiến dịch du lịch",
-        location: cmp?.target_location || "Toàn quốc",
+        campaignName: normalizeVietnameseProductDiacritics(cmp?.name || "Chiến dịch du lịch"),
+        location: normalizeVietnameseProductDiacritics(cmp?.target_location || "Toàn quốc"),
         commissionRate: cmp?.commission_rate || null,
-        productName: cmp?.products?.name || null,
+        productName: cmp?.products?.name ? normalizeVietnameseProductDiacritics(cmp.products.name) : null,
         category: cmp?.products?.category || null,
         persona: c.persona || "local_guide",
-        hook: c.hook,
+        hook: c.hook ? normalizeVietnameseProductDiacritics(c.hook) : null,
         script: c.script,
-        caption: c.caption,
-        cta: c.cta,
+        caption: c.caption ? normalizeVietnameseProductDiacritics(c.caption) : null,
+        cta: c.cta ? normalizeVietnameseProductDiacritics(c.cta) : null,
         videoUrl: c.video_url,
         status: c.status,
         createdAt: c.created_at,

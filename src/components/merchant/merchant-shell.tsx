@@ -21,6 +21,7 @@ const items = [
 export function MerchantShell({ children, preview = false, productCount }: { children: ReactNode; preview?: boolean; productCount?: number }) {
   const pathname = usePathname();
   const root = preview ? "/preview/merchant" : "/merchant";
+  const isProdPreview = preview && process.env.NODE_ENV === "production";
   const current = items.find(item => item.path ? pathname === root + item.path || pathname.startsWith(root + item.path + "/") : pathname === root) ?? items[0];
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -62,9 +63,15 @@ export function MerchantShell({ children, preview = false, productCount }: { chi
       <div className="workspace"><span className="workspace-avatar">M</span><div><strong>Không gian doanh nghiệp</strong><small>Merchant Portal</small></div></div>
       <p className="nav-label">KHÔNG GIAN LÀM VIỆC</p>
       <nav aria-label="Điều hướng Merchant">
-        {items.map(({ path, label, icon: Icon }) => <Link key={path} prefetch={false} href={root + path} aria-current={current.path === path ? "page" : undefined} onClick={close}>
-          <Icon size={19} aria-hidden="true" />{label}{path === "/products" && productCount !== undefined && <span className="nav-count">{productCount}</span>}
-        </Link>)}
+        {items.map(({ path, label, icon: Icon }) => {
+          const requiresLoginOnProd = isProdPreview && (path === "/products" || path === "/campaigns" || path === "/library");
+          const itemHref = requiresLoginOnProd ? `/login?next=${encodeURIComponent("/merchant" + path)}` : root + path;
+          return (
+            <Link key={path} prefetch={false} href={itemHref} aria-current={current.path === path ? "page" : undefined} onClick={close}>
+              <Icon size={19} aria-hidden="true" />{label}{path === "/products" && productCount !== undefined && <span className="nav-count">{productCount}</span>}
+            </Link>
+          );
+        })}
         <Link href="/chat" onClick={close}><MessageSquare size={19} aria-hidden="true" />Trợ lý AI<ArrowUpRight size={15} aria-hidden="true" /></Link>
       </nav>
       <div className="sidebar-bottom">
@@ -75,7 +82,7 @@ export function MerchantShell({ children, preview = false, productCount }: { chi
     <div className="dashboard-body" inert={open}>
       <header className={"dashboard-header " + styles.header}>
         <div className={styles.breadcrumb}><button ref={trigger} type="button" className="mobile-menu" aria-controls="merchant-sidebar" aria-expanded={open} aria-label="Mở điều hướng" onClick={() => setOpen(value => !value)}><Menu /></button><span>Không gian doanh nghiệp <span className="breadcrumb">/ {current.label}</span></span></div>
-        <div className={styles.actions}>{pathname !== root && <Link prefetch={false} href={root + "/campaigns/new"} className={styles.create}>Tạo chiến dịch <ArrowUpRight size={15} /></Link>}<Link href="/" className="profile-badge" aria-label="Về trang chủ">TL</Link></div>
+        <div className={styles.actions}>{pathname !== root && <Link prefetch={false} href={isProdPreview ? "/login?next=%2Fmerchant%2Fcampaigns%2Fnew" : root + "/campaigns/new"} className={styles.create}>Tạo chiến dịch <ArrowUpRight size={15} /></Link>}<Link href="/" className="profile-badge" aria-label="Về trang chủ">TL</Link></div>
       </header>
       <main id="main-content" tabIndex={-1} className={styles.content}>{children}</main>
     </div>

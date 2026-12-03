@@ -102,7 +102,7 @@ export async function getCampaignFeed(): Promise<CampaignFeedResult> {
       step = "feed.query";
       const result = await access.client
         .from("campaigns")
-        .select("id,product_id,name,target_location,commission_rate,products!campaigns_product_id_fkey(category)")
+        .select("id,product_id,name,target_location,target_audience,commission_rate,products!campaigns_product_id_fkey(category)")
         // Confirmed by BE in docs/Fe.md: lowercase active.
         .eq("status", "active")
         .order("id", { ascending: true })

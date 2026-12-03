@@ -9,6 +9,30 @@ export const runtime = "nodejs";
 const UUID_REGEX = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 const DEMO_MERCHANT_ID = "11111111-1111-1111-1111-111111111111"; // Sun World Đà Nẵng
 
+function extractTikTokFallbackChannel(
+  tiktokPosts: Array<{ author_username?: string | null; tiktok_url?: string | null }>
+): { platform: string; username: string; url: string } | null {
+  for (const post of tiktokPosts) {
+    const rawAuthor = typeof post.author_username === "string" ? post.author_username.trim() : "";
+    let handle = rawAuthor.replace(/^@+/, "");
+    if (!handle && typeof post.tiktok_url === "string") {
+      const match = /tiktok\.com\/@([^/?#\s]+)/i.exec(post.tiktok_url);
+      if (match?.[1]) {
+        handle = match[1].trim();
+      }
+    }
+    if (handle) {
+      const normalizedUsername = `@${handle}`;
+      return {
+        platform: "TikTok",
+        username: normalizedUsername,
+        url: `https://www.tiktok.com/${normalizedUsername}`,
+      };
+    }
+  }
+  return null;
+}
+
 async function enrichWithTikTokStats(adminClient: ReturnType<typeof createAdminClient>, resellers: any[]) {
   return Promise.all(
     resellers.map(async (item, index) => {
@@ -18,7 +42,7 @@ async function enrichWithTikTokStats(adminClient: ReturnType<typeof createAdminC
       try {
         const { data: dbPosts } = await adminClient
           .from("reseller_tiktok_posts")
-          .select("views_count, likes_count, comments_count, shares_count, engagement_score, metadata")
+          .select("views_count, likes_count, comments_count, shares_count, engagement_score, metadata, author_username, tiktok_url")
           .eq("reseller_id", resellerId);
         if (dbPosts && dbPosts.length > 0) {
           tiktokPosts = dbPosts;
@@ -36,7 +60,31 @@ async function enrichWithTikTokStats(adminClient: ReturnType<typeof createAdminC
           shares_count: p.sharesCount,
           engagement_score: p.engagementScore,
           metadata: p.metadata,
+          author_username: p.authorUsername,
+          tiktok_url: p.tiktokUrl,
         }));
+      }
+
+      const existingChannels: Array<{
+        platform?: string;
+        username?: string;
+        url?: string;
+        followers?: number;
+        average_views?: number;
+      }> = Array.isArray(item.social_channels) ? [...item.social_channels] : [];
+      const hasTikTokChannel = existingChannels.some(
+        (ch) =>
+          typeof ch?.platform === "string" &&
+          ch.platform.toLowerCase().includes("tiktok") &&
+          ((typeof ch?.username === "string" && ch.username.trim().length > 0) ||
+            (typeof ch?.url === "string" && ch.url.trim().length > 0))
+      );
+
+      if (!hasTikTokChannel && tiktokPosts.length > 0) {
+        const fallbackChannel = extractTikTokFallbackChannel(tiktokPosts);
+        if (fallbackChannel) {
+          existingChannels.push(fallbackChannel);
+        }
       }
 
       // Dự phòng số liệu tương tác TikTok chuẩn theo thứ hạng cho môi trường Demo nếu chưa có post
@@ -71,6 +119,7 @@ async function enrichWithTikTokStats(adminClient: ReturnType<typeof createAdminC
 
       return {
         ...item,
+        social_channels: existingChannels,
         total_views: totalViews,
         total_likes: totalLikes,
         total_comments: totalComments,

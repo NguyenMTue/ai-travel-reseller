@@ -1,7 +1,7 @@
 "use client";
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import Link from "next/link";
-import { Package, MessageSquare, ArrowUpRight, Search, Compass, X, ShieldCheck, Plus, Trophy } from "lucide-react";
+import { Package, MessageSquare, ArrowUpRight, Search, Compass, X, ShieldCheck, Plus, Trophy, ChevronDown, ChevronUp } from "lucide-react";
 import { Button } from "@/src/components/ui/button";
 import { Input } from "@/src/components/ui/input";
 import { demoProducts, demoMetrics } from "@/src/lib/merchant-demo";
@@ -39,6 +39,7 @@ export function Dashboard({
   const [tab, setTab] = useState("overview");
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState("all");
+  const [sortBy, setSortBy] = useState<"default" | "price_desc" | "price_asc">("default");
   const [selected, setSelected] = useState<string | null>(null);
   const [view, setView] = useState("sample");
   const [showLeaderboard, setShowLeaderboard] = useState(false);
@@ -51,7 +52,7 @@ export function Dashboard({
     ? demoMetrics
     : (initialMetrics ?? demoMetrics);
 
-  const products =
+  const filteredProducts =
     preview && view === "empty"
       ? []
       : effectiveProducts.filter(
@@ -64,7 +65,22 @@ export function Dashboard({
               (status === "Đang hoạt động" && (p.status === "Đang hoạt động" || p.status === "active")) ||
               (status === "Bản nháp" && (p.status === "Bản nháp" || p.status === "draft"))),
         );
-  const product = effectiveProducts.find((p) => p.id === selected);
+
+  const products = [...filteredProducts].sort((a, b) => {
+    if (sortBy === "price_desc") {
+      if (a.salePrice == null && b.salePrice == null) return 0;
+      if (a.salePrice == null) return 1;
+      if (b.salePrice == null) return -1;
+      return b.salePrice - a.salePrice;
+    }
+    if (sortBy === "price_asc") {
+      if (a.salePrice == null && b.salePrice == null) return 0;
+      if (a.salePrice == null) return 1;
+      if (b.salePrice == null) return -1;
+      return a.salePrice - b.salePrice;
+    }
+    return 0;
+  });
   return (
     <>
         <div className="dashboard-main">
@@ -118,7 +134,7 @@ export function Dashboard({
                 Top Reseller & Budget
               </Button>
               <Button asChild>
-                <Link href={preview ? "/preview/merchant/campaigns/new" : "/merchant/campaigns/new"}>
+                <Link href={preview ? "/login?next=%2Fmerchant%2Fcampaigns%2Fnew" : "/merchant/campaigns/new"}>
                   Tạo chiến dịch <ArrowUpRight />
                 </Link>
               </Button>
@@ -206,12 +222,12 @@ export function Dashboard({
                   </div>
                   <div className="flex items-center gap-2">
                     <Button asChild size="sm">
-                      <Link href={preview ? "/preview/merchant/products/new" : "/merchant/products/new"}>
+                      <Link href={preview ? "/login?next=%2Fmerchant%2Fproducts%2Fnew" : "/merchant/products/new"}>
                         <Plus size={15} /> Thêm sản phẩm
                       </Link>
                     </Button>
                     <Button asChild variant="outline" size="sm">
-                      <Link href={preview ? "/preview/merchant/products" : "/merchant/products"}>
+                      <Link href={preview ? "/login?next=%2Fmerchant%2Fproducts" : "/merchant/products"}>
                         Quản lý chi tiết ↗
                       </Link>
                     </Button>
@@ -236,6 +252,15 @@ export function Dashboard({
                     <option value="Đang hoạt động">Đang hoạt động</option>
                     <option value="Bản nháp">Bản nháp</option>
                   </select>
+                  <select
+                    aria-label="Sắp xếp sản phẩm"
+                    value={sortBy}
+                    onChange={(e) => setSortBy(e.target.value as "default" | "price_desc" | "price_asc")}
+                  >
+                    <option value="default">Mặc định</option>
+                    <option value="price_desc">Giá bán: Cao đến thấp</option>
+                    <option value="price_asc">Giá bán: Thấp đến cao</option>
+                  </select>
                 </div>
                 {products.length ? (
                   <div className="table-scroll">
@@ -252,46 +277,85 @@ export function Dashboard({
                         </tr>
                       </thead>
                       <tbody>
-                        {products.map((p) => (
-                          <tr key={p.id}>
-                            <td>
-                              <div className="product-name">
-                                <span className={`product-thumbnail ${p.tone}`}>
-                                  <Compass />
-                                </span>
-                                <span>
-                                  <strong>{p.name}</strong>
-                                  <small>{p.id.toUpperCase()}</small>
-                                </span>
-                              </div>
-                            </td>
-                            <td>{p.category}</td>
-                            <td>
-                              {p.salePrice != null
-                                ? `${new Intl.NumberFormat("vi-VN").format(p.salePrice)} ₫`
-                                : "Chưa cung cấp"}
-                            </td>
-                            <td>
-                              <span
-                                className={`status-pill ${p.status === "Bản nháp" || p.status === "draft" ? "draft" : ""}`}
-                              >
-                                {p.status}
-                              </span>
-                            </td>
-                            <td>
-                              <Button
-                                variant="ghost"
-                                size="icon"
-                                aria-label={`Xem ${p.name}`}
-                                onClick={() =>
-                                  setSelected(selected === p.id ? null : p.id)
-                                }
-                              >
-                                <ArrowUpRight />
-                              </Button>
-                            </td>
-                          </tr>
-                        ))}
+                        {products.map((p) => {
+                          const isExpanded = selected === p.id;
+                          return (
+                            <Fragment key={p.id}>
+                              <tr>
+                                <td>
+                                  <div className="product-name">
+                                    <span className={`product-thumbnail ${p.tone}`}>
+                                      <Compass />
+                                    </span>
+                                    <span>
+                                      <strong>{p.name}</strong>
+                                      <small>{p.id.toUpperCase()}</small>
+                                    </span>
+                                  </div>
+                                </td>
+                                <td>{p.category}</td>
+                                <td>
+                                  {p.salePrice != null
+                                    ? `${new Intl.NumberFormat("vi-VN").format(p.salePrice)} ₫`
+                                    : "Chưa cung cấp"}
+                                </td>
+                                <td>
+                                  <span
+                                    className={`status-pill ${p.status === "Bản nháp" || p.status === "draft" ? "draft" : ""}`}
+                                  >
+                                    {p.status}
+                                  </span>
+                                </td>
+                                <td>
+                                  <Button
+                                    variant="ghost"
+                                    size="icon"
+                                    aria-label={isExpanded ? `Thu gọn ${p.name}` : `Xem ${p.name}`}
+                                    aria-expanded={isExpanded}
+                                    onClick={() =>
+                                      setSelected(isExpanded ? null : p.id)
+                                    }
+                                  >
+                                    {isExpanded ? <ChevronUp /> : <ChevronDown />}
+                                  </Button>
+                                </td>
+                              </tr>
+                              {isExpanded && (
+                                <tr className="product-detail-row">
+                                  <td colSpan={5}>
+                                    <div
+                                      className="product-detail"
+                                      role="region"
+                                      aria-label={`Chi tiết sản phẩm ${p.name}`}
+                                    >
+                                      <div>
+                                        <h3>{p.name}</h3>
+                                        <p>{p.detail}</p>
+                                        <p>
+                                          {p.salePrice != null
+                                            ? `Giá ưu đãi: ${new Intl.NumberFormat("vi-VN").format(p.salePrice)} ₫${
+                                                p.originalPrice != null && p.originalPrice > p.salePrice
+                                                  ? ` (Giá gốc: ${new Intl.NumberFormat("vi-VN").format(p.originalPrice)} ₫)`
+                                                  : ""
+                                              }`
+                                            : "Giá, hoa hồng, lịch hoạt động: chưa có thông tin xác nhận."}
+                                        </p>
+                                      </div>
+                                      <Button
+                                        variant="ghost"
+                                        size="icon"
+                                        aria-label="Đóng chi tiết"
+                                        onClick={() => setSelected(null)}
+                                      >
+                                        <X />
+                                      </Button>
+                                    </div>
+                                  </td>
+                                </tr>
+                              )}
+                            </Fragment>
+                          );
+                        })}
                       </tbody>
                     </table>
                   </div>
@@ -315,31 +379,6 @@ export function Dashboard({
                         Xóa bộ lọc
                       </Button>
                     )}
-                  </div>
-                )}
-                {product && (
-                  <div
-                    className="product-detail"
-                    role="region"
-                    aria-label="Chi tiết sản phẩm"
-                  >
-                    <div>
-                      <h3>{product.name}</h3>
-                      <p>{product.detail}</p>
-                      <p>
-                        {product.salePrice != null
-                          ? `Giá ưu đãi: ${new Intl.NumberFormat("vi-VN").format(product.salePrice)} ₫`
-                          : "Giá, hoa hồng, lịch hoạt động: chưa có thông tin xác nhận."}
-                      </p>
-                    </div>
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      aria-label="Đóng chi tiết"
-                      onClick={() => setSelected(null)}
-                    >
-                      <X />
-                    </Button>
                   </div>
                 )}
               </section>

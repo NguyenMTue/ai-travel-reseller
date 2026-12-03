@@ -7,6 +7,7 @@ import {
 } from "@/src/lib/commerce/wallet-service";
 
 export const dynamic = "force-dynamic";
+const MIN_PAYOUT_AMOUNT = 100_000;
 
 /**
  * GET /api/reseller/wallet/payout
@@ -160,11 +161,11 @@ export async function POST(request: Request) {
     const { amount, bank_name, account_number, account_name } = body;
 
     const numAmount = Number(amount);
-    if (!numAmount || isNaN(numAmount) || numAmount < 100000 || !Number.isFinite(numAmount)) {
+    if (!numAmount || isNaN(numAmount) || numAmount < MIN_PAYOUT_AMOUNT || !Number.isFinite(numAmount)) {
       return NextResponse.json(
         {
           success: false,
-          error: "Số tiền rút tối thiểu là 100.000 VNĐ.",
+          error: "Số tiền rút tối thiểu là 100.000 VNĐ mỗi lần rút.",
           code: "INVALID_AMOUNT",
         },
         { status: 400 }

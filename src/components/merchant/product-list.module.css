@@ -61,7 +61,25 @@
 .btnLoading { opacity: 0.6; cursor: wait; }
 
 .campaignBtn { display: inline-flex; align-items: center; gap: 4px; padding: 6px 12px; border-radius: 6px; font-size: 12px; font-weight: 500; background: var(--secondary); color: var(--foreground); border: 1px solid var(--border); text-decoration: none; transition: background 0.15s; }
-.campaignBtn:hover { background: #e2e8f0; }
+.campaignBtn:hover { background: #d7e6dc; border-color: var(--primary); }
+
+.detailToggleBtn { display: inline-flex; align-items: center; gap: 4px; padding: 6px 12px; border-radius: 6px; font-size: 12px; font-weight: 500; background: var(--white); color: var(--primary); border: 1px solid var(--border); cursor: pointer; transition: all 0.15s; }
+.detailToggleBtn:hover { background: var(--secondary); border-color: var(--primary); }
+
+.detailRow td { background: #f8faf9; padding: 0; border-bottom: 1px solid var(--border); }
+.detailPanel { padding: 18px 22px; display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1.7fr); gap: 20px; border-top: 1px dashed var(--border); }
+.detailMain h4 { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted-foreground); margin: 0 0 8px; }
+.detailMain p { margin: 0; font-size: 13px; line-height: 1.65; color: var(--foreground); white-space: pre-wrap; }
+.detailMeta { margin: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 18px; }
+.detailMeta dt { font-size: 11px; color: var(--muted-foreground); margin-bottom: 3px; }
+.detailMeta dd { margin: 0; font-size: 13px; font-weight: 500; color: var(--foreground); }
+.detailLinks { display: flex; flex-wrap: wrap; gap: 10px; }
+.detailLinks a { display: inline-flex; align-items: center; gap: 4px; color: #0284c7; font-size: 12px; text-decoration: none; }
+.detailLinks a:hover { text-decoration: underline; }
+@media (max-width: 760px) {
+  .detailPanel { grid-template-columns: 1fr; }
+  .detailMeta { grid-template-columns: 1fr; }
+}
 
 .emptyState { padding: 64px 20px; text-align: center; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; color: var(--muted-foreground); }
 .emptyState h3 { font: 500 22px var(--font-display); color: var(--foreground); margin: 0; }

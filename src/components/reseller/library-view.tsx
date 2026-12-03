@@ -23,6 +23,7 @@ import {
   getVideoSourceBadgeLabel,
   isMerchantUploadedVideo,
 } from "@/src/lib/reseller/content-kit";
+import { normalizeVietnameseProductDiacritics } from "@/src/lib/video-engine/ugc-script-generator";
 
 export interface ResellerMediaItem {
   id: string;
@@ -57,12 +58,22 @@ export function ResellerLibraryView({
   const campaignsPath = preview ? "/preview/reseller" : "/reseller/campaigns";
   const detailBasePath = preview ? "/preview/reseller/campaigns" : "/reseller/campaigns";
 
+  const normalizedItems = items.map((item) => ({
+    ...item,
+    campaignName: normalizeVietnameseProductDiacritics(item.campaignName),
+    location: normalizeVietnameseProductDiacritics(item.location),
+    productName: item.productName ? normalizeVietnameseProductDiacritics(item.productName) : null,
+    hook: item.hook ? normalizeVietnameseProductDiacritics(item.hook) : null,
+    caption: item.caption ? normalizeVietnameseProductDiacritics(item.caption) : null,
+    cta: item.cta ? normalizeVietnameseProductDiacritics(item.cta) : null,
+  }));
+
   const locations = [
     "all",
-    ...Array.from(new Set(items.map((i) => i.location).filter(Boolean))),
+    ...Array.from(new Set(normalizedItems.map((i) => i.location).filter(Boolean))),
   ];
 
-  const filteredItems = items.filter((item) => {
+  const filteredItems = normalizedItems.filter((item) => {
     if (selectedLocation !== "all" && item.location !== selectedLocation) {
       return false;
     }
@@ -122,7 +133,7 @@ export function ResellerLibraryView({
           <Input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Tìm theo tên chiến dịch, điểm đến hoặc kịch bản..."
+            placeholder="Tìm theo tên chiến dịch, điểm đến hoặc kịch bản…"
             className="pl-9"
           />
         </div>
@@ -136,7 +147,7 @@ export function ResellerLibraryView({
             onChange={(e) => setSelectedLocation(e.target.value)}
             className="rounded-lg border border-border bg-background px-3 py-2 text-xs font-medium focus:outline-none focus:ring-2 focus:ring-primary"
           >
-            <option value="all">Tất cả điểm đến ({items.length})</option>
+            <option value="all">Tất cả điểm đến ({normalizedItems.length})</option>
             {locations
               .filter((l) => l !== "all")
               .map((loc) => (
@@ -245,11 +256,11 @@ export function ResellerLibraryView({
                       >
                         {copiedId === `caption-${item.id}` ? (
                           <>
-                            <Check size={12} /> Đã copy
+                            <Check size={12} /> Đã sao chép
                           </>
                         ) : (
                           <>
-                            <Copy size={12} /> Copy
+                            <Copy size={12} /> Sao chép
                           </>
                         )}
                       </button>

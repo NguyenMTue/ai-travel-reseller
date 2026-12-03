@@ -382,28 +382,28 @@ function LibraryRead({
           </div>
 
           {/* BANNER HƯỚNG DẪN QUY TRÌNH HYBRID VIDEO MỚI */}
-          <div className="mt-2 rounded-xl border border-emerald-500/30 bg-emerald-950/15 p-4 text-xs">
-            <div className="flex items-center gap-2 font-semibold text-emerald-400 text-sm pb-1.5">
-              <Zap size={16} />
+          <div className="mt-2 rounded-xl border border-emerald-200 bg-emerald-50/90 p-4 text-xs shadow-xs">
+            <div className="flex items-center gap-2 font-semibold text-emerald-900 text-sm pb-1.5">
+              <Zap size={16} className="text-emerald-700 shrink-0" />
               <span>Quy trình Tạo Video Du lịch AI Đỉnh cao (Muse AI + FFmpeg)</span>
             </div>
-            <p className="text-muted-foreground leading-relaxed mb-3">
+            <p className="text-slate-700 leading-relaxed mb-3">
               Tối ưu hóa chất lượng và chi phí bằng cách kết hợp Muse AI Video với hiệu ứng điện ảnh và bảng thông tin tour ở cuối:
             </p>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-              <div className="rounded-lg border border-purple-500/20 bg-purple-950/20 p-2.5">
-                <span className="font-semibold text-purple-300 block mb-1">
+              <div className="rounded-lg border border-purple-200 bg-purple-50/90 p-3">
+                <span className="font-semibold text-purple-900 block mb-1">
                   ⭐ Giai đoạn 1: Phân cảnh Muse AI & Lồng tiếng (Ảnh 1 - 3)
                 </span>
-                <span className="text-muted-foreground text-[11px] leading-relaxed">
+                <span className="text-slate-700 text-xs leading-relaxed">
                   Đưa vào mô hình <strong>muse-video</strong> trực tiếp qua Muse AI Gateway sinh video chuyển cảnh điện ảnh mượt mà kèm âm thanh sống động.
                 </span>
               </div>
-              <div className="rounded-lg border border-blue-500/20 bg-blue-950/20 p-2.5">
-                <span className="font-semibold text-blue-300 block mb-1">
+              <div className="rounded-lg border border-blue-200 bg-blue-50/90 p-3">
+                <span className="font-semibold text-blue-900 block mb-1">
                   🎬 Giai đoạn 2: Bảng thông tin Tour phủ mờ & CTA (Cuối video)
                 </span>
-                <span className="text-muted-foreground text-[11px] leading-relaxed">
+                <span className="text-slate-700 text-xs leading-relaxed">
                   Hiển thị hình ảnh phủ <strong>lớp mờ (frosted blur)</strong> nổi bật trọn gói giá vé, ưu đãi và hotline để khách hàng dễ dàng tiếp cận và đặt tour ngay.
                 </span>
               </div>

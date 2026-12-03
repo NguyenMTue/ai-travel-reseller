@@ -135,22 +135,34 @@ select {
   color: var(--primary-foreground);
 }
 .button-primary:hover:not(:disabled) {
-  background: var(--foreground);
+  background: #133432;
+  box-shadow: 0 4px 12px rgba(19, 52, 50, 0.24);
 }
 .button-outline {
   border-color: var(--border);
   background: transparent;
 }
-.button-outline:hover:not(:disabled),
-.button-ghost:hover:not(:disabled) {
-  background: var(--secondary);
+.button-outline:hover:not(:disabled) {
+  background: #d7e6dc;
+  border-color: var(--primary);
+  color: #143533;
 }
 .button-secondary {
   background: var(--secondary);
   color: var(--primary);
+  border-color: transparent;
+}
+.button-secondary:hover:not(:disabled) {
+  background: #cde0d3;
+  color: #143533;
+  border-color: #b0ccba;
 }
 .button-ghost {
   background: transparent;
+}
+.button-ghost:hover:not(:disabled) {
+  background: #dceae1;
+  color: #143533;
 }
 .button-sm {
   padding: 10px 16px;
@@ -467,6 +479,9 @@ textarea::placeholder {
   line-height: 1.9;
   max-width: 320px;
 }
+#how-it-works {
+  scroll-margin-top: 24px;
+}
 .cta-panel {
   width: auto;
   background: var(--primary);
@@ -478,6 +493,10 @@ textarea::placeholder {
   justify-content: space-between;
   gap: 30px;
   max-width: 1224px;
+}
+.cta-panel .button-secondary:hover:not(:disabled) {
+  background: #d2e4d8;
+  color: #12312f;
 }
 .cta-panel .eyebrow {
   color: var(--secondary);
@@ -641,6 +660,12 @@ textarea::placeholder {
   gap: 7px;
   font-size: 12px;
   font-weight: 500;
+}
+.field-hint {
+  font-size: 11px;
+  line-height: 1.5;
+  font-weight: 400;
+  color: var(--muted-foreground);
 }
 .password-wrap {
   position: relative;
@@ -996,7 +1021,8 @@ textarea::placeholder {
 }
 .sidebar nav a:hover,
 .sidebar nav button:not([aria-current]):hover {
-  background: var(--secondary);
+  background: #d8e6dd;
+  color: var(--primary);
 }
 .sidebar-bottom {
   margin-top: auto;
@@ -1310,14 +1336,19 @@ tr:last-child td {
   background: var(--muted);
   color: var(--muted-foreground);
 }
+.product-detail-row td {
+  padding: 0;
+  white-space: normal;
+  background: var(--secondary);
+}
 .product-detail {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  padding: 22px;
+  padding: 20px 24px;
   background: var(--secondary);
   border-top: 1px solid var(--border);
-  gap: 10px;
+  gap: 12px;
 }
 .product-detail h3 {
   font-size: 14px;
@@ -1325,6 +1356,10 @@ tr:last-child td {
 }
 .product-detail p {
   font-size: 11px;
+  line-height: 1.7;
+}
+.product-detail p + p {
+  margin-top: 6px;
 }
 .dashboard-footnote {
   font-size: 9px;

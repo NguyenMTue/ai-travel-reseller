@@ -145,14 +145,23 @@ export function normalizeVietnameseProductDiacritics(rawText: string): string {
   return rawText
     .replace(/\bBa\s+Na\s+Hills\b/giu, "Bà Nà Hills")
     .replace(/\bBa\s+Na\b(?=\s+(?:Mountain|Cable|Resort|Sun\s*World))/giu, "Bà Nà")
+    .replace(/\bCau\s+Vang\b/giu, "Cầu Vàng")
+    .replace(/\bLang\s+Phap\b/giu, "Làng Pháp")
     .replace(/\bNgu\s+Hanh\s+Son\b/giu, "Ngũ Hành Sơn")
     .replace(/\bHuyen\s+Khong\b/giu, "Huyền Không")
     .replace(/\bCu\s+Lao\s+Cham\b/giu, "Cù Lao Chàm")
     .replace(/\bHoi\s+An\b/giu, "Hội An")
     .replace(/\bDa\s+Nang\b/giu, "Đà Nẵng")
+    .replace(/\bSong\s+Han\b/giu, "Sông Hàn")
+    .replace(/\bCau\s+Rong\b/giu, "Cầu Rồng")
     .replace(/\bSon\s+Tra\b/giu, "Sơn Trà")
     .replace(/\bLinh\s+Ung\b/giu, "Linh Ứng")
-    .replace(/\bNon\s+Nuoc\b/giu, "Non Nước");
+    .replace(/\bNon\s+Nuoc\b/giu, "Non Nước")
+    .replace(/\bMy\s+Khe\b/giu, "Mỹ Khê")
+    .replace(/\bPhu\s+Quoc\b/giu, "Phú Quốc")
+    .replace(/\bHa\s+Long\b/giu, "Hạ Long")
+    .replace(/\bPhong\s+Nha\s+Ke\s+Bang\b/giu, "Phong Nha - Kẻ Bàng")
+    .replace(/[ \t]{2,}/g, " ");
 }
 
 /**

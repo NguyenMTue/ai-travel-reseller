@@ -20,7 +20,51 @@ import {
   ArrowUpDown,
   DollarSign,
   Percent,
+  ExternalLink,
 } from "lucide-react";
+
+export interface SocialChannel {
+  platform?: string;
+  username?: string;
+  url?: string;
+  followers?: number;
+  average_views?: number;
+}
+
+function resolveTikTokChannel(
+  channels?: SocialChannel[]
+): { username: string; url: string } | null {
+  if (!Array.isArray(channels) || channels.length === 0) return null;
+  const tiktok = channels.find(
+    (ch) =>
+      typeof ch?.platform === "string" &&
+      ch.platform.toLowerCase().includes("tiktok")
+  );
+  if (!tiktok) return null;
+
+  const rawUsername =
+    typeof tiktok.username === "string" ? tiktok.username.trim().replace(/\s+/g, "") : "";
+  const rawUrl = typeof tiktok.url === "string" ? tiktok.url.trim() : "";
+
+  let handle = rawUsername.replace(/^@+/, "");
+  if (!handle && rawUrl) {
+    const match = /tiktok\.com\/@([^/?#\s]+)/i.exec(rawUrl);
+    if (match?.[1]) {
+      handle = match[1].trim();
+    }
+  }
+
+  const validUrl =
+    /^https?:\/\//i.test(rawUrl)
+      ? rawUrl
+      : handle
+      ? `https://www.tiktok.com/@${handle}`
+      : "";
+
+  if (!validUrl) return null;
+  const displayUsername = handle ? `@${handle}` : rawUsername || "TikTok";
+  return { username: displayUsername, url: validUrl };
+}
 
 interface TopReseller {
   rank: number;
@@ -40,6 +84,9 @@ interface TopReseller {
   totalEngagementScore: number;
   verifiedVideosCount: number;
   tier?: string;
+  socialChannels?: SocialChannel[];
+  tiktokUrl?: string | null;
+  tiktokUsername?: string | null;
 }
 
 interface ResellerLeaderboardModalProps {
@@ -78,35 +125,47 @@ export function ResellerLeaderboardModal({
         const data = await res.json();
 
         if (mounted && data.success && Array.isArray(data.resellers)) {
-          const mapped: TopReseller[] = data.resellers.map((item: any, idx: number) => ({
-            rank: typeof item.rank === "number" ? item.rank : idx + 1,
-            resellerId: String(item.resellerId || item.reseller_id || ""),
-            fullName: String(item.fullName || item.reseller_name || "Reseller"),
-            avatarUrl: item.avatarUrl || item.avatar_url,
-            totalClicks: Number(item.totalClicks ?? item.total_clicks ?? 0),
-            totalOrders: Number(item.totalOrders ?? item.total_orders ?? 0),
-            conversionRate: Number(item.conversionRate ?? item.conversion_rate ?? 0),
-            totalGmv: Number(
-              item.totalGmv ??
-                item.total_gmv ??
-                item.totalRevenue ??
-                item.total_revenue ??
-                Number(item.totalOrders ?? item.total_orders ?? 0) * 950000
-            ),
-            totalCommissionPaid: Number(item.totalCommissionPaid ?? item.total_commission_paid ?? 0),
-            averageCommissionRate: Number(item.averageCommissionRate ?? item.commission_rate ?? 10),
-            totalViews: Number(item.totalViews ?? item.total_views ?? 0),
-            totalLikes: Number(item.totalLikes ?? item.total_likes ?? 0),
-            totalComments: Number(item.totalComments ?? item.total_comments ?? 0),
-            totalShares: Number(item.totalShares ?? item.total_shares ?? 0),
-            totalEngagementScore: Number(
-              item.totalEngagementScore ?? item.total_engagement_score ?? 0
-            ),
-            verifiedVideosCount: Number(
-              item.verifiedVideosCount ?? item.verified_videos_count ?? 1
-            ),
-            tier: item.tier,
-          }));
+          const mapped: TopReseller[] = data.resellers.map((item: any, idx: number) => {
+            const socialChannels: SocialChannel[] = Array.isArray(item.social_channels)
+              ? item.social_channels
+              : Array.isArray(item.socialChannels)
+              ? item.socialChannels
+              : [];
+            const tiktokChannel = resolveTikTokChannel(socialChannels);
+
+            return {
+              rank: typeof item.rank === "number" ? item.rank : idx + 1,
+              resellerId: String(item.resellerId || item.reseller_id || ""),
+              fullName: String(item.fullName || item.reseller_name || "Reseller"),
+              avatarUrl: item.avatarUrl || item.avatar_url,
+              totalClicks: Number(item.totalClicks ?? item.total_clicks ?? 0),
+              totalOrders: Number(item.totalOrders ?? item.total_orders ?? 0),
+              conversionRate: Number(item.conversionRate ?? item.conversion_rate ?? 0),
+              totalGmv: Number(
+                item.totalGmv ??
+                  item.total_gmv ??
+                  item.totalRevenue ??
+                  item.total_revenue ??
+                  Number(item.totalOrders ?? item.total_orders ?? 0) * 950000
+              ),
+              totalCommissionPaid: Number(item.totalCommissionPaid ?? item.total_commission_paid ?? 0),
+              averageCommissionRate: Number(item.averageCommissionRate ?? item.commission_rate ?? 10),
+              totalViews: Number(item.totalViews ?? item.total_views ?? 0),
+              totalLikes: Number(item.totalLikes ?? item.total_likes ?? 0),
+              totalComments: Number(item.totalComments ?? item.total_comments ?? 0),
+              totalShares: Number(item.totalShares ?? item.total_shares ?? 0),
+              totalEngagementScore: Number(
+                item.totalEngagementScore ?? item.total_engagement_score ?? 0
+              ),
+              verifiedVideosCount: Number(
+                item.verifiedVideosCount ?? item.verified_videos_count ?? 1
+              ),
+              tier: item.tier,
+              socialChannels,
+              tiktokUrl: tiktokChannel?.url ?? null,
+              tiktokUsername: tiktokChannel?.username ?? null,
+            };
+          });
           setResellers(mapped);
         }
       } catch (err) {
@@ -355,23 +414,38 @@ export function ResellerLeaderboardModal({
                           {isTop1 ? <Sparkles className="h-4 w-4" /> : `#${r.rank}`}
                         </div>
 
-                        <div className="truncate">
-                          <div className="flex items-center gap-2">
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-2">
                             <p className="font-bold text-slate-900 text-sm truncate">
                               {r.fullName}
                             </p>
-                            <span className="rounded-md bg-emerald-100 px-2 py-0.5 font-bold text-emerald-800 text-[11px]">
+                            <span className="rounded-md bg-emerald-100 px-2 py-0.5 font-bold text-emerald-800 text-[11px] whitespace-nowrap">
                               Hoa hồng {r.averageCommissionRate}%
                             </span>
                             {r.tier && (
-                              <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-600 uppercase">
+                              <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-600 uppercase whitespace-nowrap">
                                 {r.tier}
                               </span>
                             )}
                           </div>
-                          <p className="text-[11px] text-slate-400 font-mono truncate mt-0.5">
-                            ID: {r.resellerId.slice(0, 8)}... · {r.verifiedVideosCount} Video AI đã xác thực
-                          </p>
+                          <div className="flex flex-wrap items-center gap-2 mt-1">
+                            <p className="text-[11px] text-slate-400 font-mono truncate">
+                              ID: {r.resellerId.slice(0, 8)}... · {r.verifiedVideosCount} Video AI đã xác thực
+                            </p>
+                            {r.tiktokUrl && r.tiktokUsername && (
+                              <a
+                                href={r.tiktokUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-900 px-2 py-0.5 text-[11px] font-medium text-white hover:bg-slate-700 transition whitespace-nowrap"
+                                title={`Mở kênh TikTok ${r.tiktokUsername}`}
+                              >
+                                <Video className="h-3 w-3 text-rose-400 shrink-0" />
+                                <span>TikTok: {r.tiktokUsername}</span>
+                                <ExternalLink className="h-2.5 w-2.5 shrink-0" />
+                              </a>
+                            )}
+                          </div>
                         </div>
                       </div>
 

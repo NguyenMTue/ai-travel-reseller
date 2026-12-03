@@ -8,6 +8,7 @@ const campaignRowSchema = z.object({
   product_id: databaseUuidSchema.nullable(),
   name: z.string(),
   target_location: z.string().nullable(),
+  target_audience: z.string().nullable().optional(),
   commission_rate: z.number().finite().nullable(),
   products: z.object({ category: z.string().nullable() }).nullable(),
 });
@@ -17,6 +18,7 @@ export type CampaignFeedItem = {
   productId: string | null;
   name: string;
   location: string | null;
+  targetAudience?: string | null;
   category: string | null;
   commissionRate: number | null;
   approvedContentCount: number | null;
@@ -29,12 +31,21 @@ export function parseCampaignFeed(data: unknown): CampaignFeedItem[] {
     productId: row.product_id,
     name: row.name,
     location: row.target_location,
+    ...(row.target_audience !== undefined ? { targetAudience: row.target_audience } : {}),
     category: row.products?.category ?? null,
     commissionRate: row.commission_rate,
     // Feed does not query counts per card. Publication is confirmed, but a
     // verified count still requires a scoped batch/aggregate read.
     approvedContentCount: null,
   }));
+}
+
+export function parseAudienceTags(raw?: string | null): string[] {
+  if (!raw || !raw.trim()) return [];
+  return raw
+    .split(/[,;·•]+/)
+    .map((part) => part.trim())
+    .filter(Boolean);
 }
 
 // Diagnostic comparison only: never merges or rewrites records by their name.
@@ -79,7 +90,7 @@ export function filterCampaigns(
   const search = normalizeSearch(filters.search);
   return campaigns.filter((campaign) => {
     const matchesSearch = normalizeSearch(
-      [campaign.name, campaign.location, campaign.category].filter(Boolean).join(" "),
+      [campaign.name, campaign.location, campaign.targetAudience, campaign.category].filter(Boolean).join(" "),
     ).includes(search);
     const matchesCategory = !filters.category || campaign.category === filters.category;
     const matchesLocation = !filters.location || campaign.location === filters.location;

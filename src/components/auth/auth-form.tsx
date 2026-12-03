@@ -370,6 +370,7 @@ export function AuthForm({
               placeholder={
                 register ? "Tối thiểu 8 ký tự" : "Nhập mật khẩu của bạn"
               }
+              aria-describedby={register ? "password-requirements" : undefined}
               required
               minLength={register ? 8 : undefined}
               maxLength={128}
@@ -383,6 +384,11 @@ export function AuthForm({
               {showPassword ? <EyeOff size={19} /> : <Eye size={19} />}
             </button>
           </div>
+          {register && (
+            <p id="password-requirements" className="field-hint">
+              Yêu cầu: tối thiểu 8 ký tự (tối đa 128 ký tự). Nên kết hợp chữ hoa, chữ thường, chữ số và ký tự đặc biệt để tăng bảo mật.
+            </p>
+          )}
         </div>
         {register && (
           <label className="field" htmlFor="confirm_password">

@@ -512,7 +512,7 @@ VALUES
     'local_guide',
     'Chỉ 550k mà được đi cano lướt sóng cực đã và ngắm rạn san hô đẹp mê hồn tại Cù Lao Chàm?',
     'Một ngày làm ngư dân đảo Cù Lao Chàm: lặn biển ngắm san hô Bãi Chồng, uống nước giếng cổ thoát ế và ăn cua đá no nê. Trọn gói từ cảng Cửa Đại đã có hướng dẫn viên lo tất tần tật.',
-    'Review chân thật chuyến đi Cù Lao Chàm 1 ngày chỉ 550k bao gồm cano và ăn trưa hải sản. Xem hết video để lưu lại số cano uy tín nhé! #culaocham #dulichhoian',
+    'Review chân thực chuyến đi Cù Lao Chàm 1 ngày chỉ 550k bao gồm cano và ăn trưa hải sản. Xem hết video để lưu lại số cano uy tín nhé! #culaocham #dulichhoian',
     'Nhắn tin hoặc bấm link bên dưới để đặt cano giá ưu đãi kèm bảo hiểm đầy đủ! [LINK_MUA_VE]',
     'approved'
   )

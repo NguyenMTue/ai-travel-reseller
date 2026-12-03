@@ -13,7 +13,7 @@ export function FeedNotice({
   return (
     <section
       aria-label={title}
-      className="rounded-xl border border-border bg-white px-5 py-12 text-center sm:px-8"
+      className="flex flex-col items-center rounded-xl border border-border bg-white px-5 py-12 text-center sm:px-8"
     >
       <span className="mx-auto mb-5 flex h-12 w-12 items-center justify-center rounded-xl bg-secondary text-primary">
         <Layers3 size={22} aria-hidden="true" />
@@ -21,7 +21,7 @@ export function FeedNotice({
       <h2 className="text-2xl font-medium text-foreground [font-family:var(--font-display)]">
         {title}
       </h2>
-      <p className="mx-auto mt-3 max-w-lg text-sm text-muted-foreground">
+      <p className="mx-auto! mt-3! max-w-lg text-center text-sm leading-relaxed text-muted-foreground">
         {description}
       </p>
       {children && (

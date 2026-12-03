@@ -1,11 +1,13 @@
 "use client";
 
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, ArrowUpRight, Compass, FolderPlus, Package, PauseCircle, PlayCircle, Plus, Search, Tag } from "lucide-react";
+import { ArrowLeft, ArrowUpRight, Calendar, ChevronDown, ChevronUp, Compass, ExternalLink, FolderPlus, Package, PauseCircle, PlayCircle, Plus, Search, Tag } from "lucide-react";
 import { Button } from "@/src/components/ui/button";
 import type { MerchantProductDetail } from "@/src/lib/merchant/product-service";
 import styles from "./product-list.module.css";
+
+type ProductSortOption = "newest" | "oldest" | "price_desc" | "price_asc" | "discount_desc";
 
 export function ProductList({
   initialProducts = [],
@@ -18,6 +20,8 @@ export function ProductList({
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
   const [categoryFilter, setCategoryFilter] = useState("all");
+  const [sortBy, setSortBy] = useState<ProductSortOption>("newest");
+  const [expandedId, setExpandedId] = useState<string | null>(null);
   const [loadingId, setLoadingId] = useState<string | null>(null);
   const [actionMessage, setActionMessage] = useState<{ type: "success" | "error"; text: string } | null>(null);
 
@@ -28,17 +32,51 @@ export function ProductList({
     new Set(products.map((p) => p.category).filter(Boolean)),
   );
 
-  const filteredProducts = products.filter((p) => {
-    const matchesSearch =
-      p.name.toLowerCase().includes(search.toLowerCase()) ||
-      p.id.toLowerCase().includes(search.toLowerCase()) ||
-      p.description.toLowerCase().includes(search.toLowerCase());
-    const matchesStatus =
-      statusFilter === "all" || p.status === statusFilter;
-    const matchesCategory =
-      categoryFilter === "all" || p.category === categoryFilter;
-    return matchesSearch && matchesStatus && matchesCategory;
-  });
+  function getDiscountPct(original: number | null, sale: number | null): number {
+    if (!original || !sale || original <= sale) return -1;
+    return Math.round(((original - sale) / original) * 100);
+  }
+
+  const filteredProducts = products
+    .filter((p) => {
+      const matchesSearch =
+        p.name.toLowerCase().includes(search.toLowerCase()) ||
+        p.id.toLowerCase().includes(search.toLowerCase()) ||
+        p.description.toLowerCase().includes(search.toLowerCase());
+      const matchesStatus =
+        statusFilter === "all" || p.status === statusFilter;
+      const matchesCategory =
+        categoryFilter === "all" || p.category === categoryFilter;
+      return matchesSearch && matchesStatus && matchesCategory;
+    })
+    .sort((a, b) => {
+      if (sortBy === "oldest") {
+        const ta = a.createdAt ? new Date(a.createdAt).getTime() : 0;
+        const tb = b.createdAt ? new Date(b.createdAt).getTime() : 0;
+        return ta - tb;
+      }
+      if (sortBy === "newest") {
+        const ta = a.createdAt ? new Date(a.createdAt).getTime() : 0;
+        const tb = b.createdAt ? new Date(b.createdAt).getTime() : 0;
+        return tb - ta;
+      }
+      if (sortBy === "price_desc") {
+        if (a.salePrice == null && b.salePrice == null) return 0;
+        if (a.salePrice == null) return 1;
+        if (b.salePrice == null) return -1;
+        return b.salePrice - a.salePrice;
+      }
+      if (sortBy === "price_asc") {
+        if (a.salePrice == null && b.salePrice == null) return 0;
+        if (a.salePrice == null) return 1;
+        if (b.salePrice == null) return -1;
+        return a.salePrice - b.salePrice;
+      }
+      if (sortBy === "discount_desc") {
+        return getDiscountPct(b.originalPrice, b.salePrice) - getDiscountPct(a.originalPrice, a.salePrice);
+      }
+      return 0;
+    });
 
   const totalCount = products.length;
   const activeCount = products.filter((p) => p.status === "active").length;
@@ -218,6 +256,19 @@ export function ProductList({
               <option value="active">Đang hoạt động</option>
               <option value="draft">Bản nháp</option>
             </select>
+
+            <select
+              className={styles.filterSelect}
+              value={sortBy}
+              onChange={(e) => setSortBy(e.target.value as ProductSortOption)}
+              aria-label="Sắp xếp sản phẩm"
+            >
+              <option value="newest">Mới nhất (Ngày tạo)</option>
+              <option value="oldest">Cũ nhất (Ngày tạo)</option>
+              <option value="price_desc">Giá bán: Cao đến thấp</option>
+              <option value="price_asc">Giá bán: Thấp đến cao</option>
+              <option value="discount_desc">Mức giảm giá: Cao đến thấp</option>
+            </select>
           </div>
         </div>
 
@@ -270,98 +321,183 @@ export function ProductList({
                   const discount = calculateDiscount(p.originalPrice, p.salePrice);
                   const officialUrl = p.paymentUrl || p.bookingUrl;
                   const isBusy = loadingId === p.id;
+                  const isExpanded = expandedId === p.id;
+                  const formatValidDate = (d: string | null) => {
+                    if (!d) return null;
+                    const dt = new Date(d);
+                    return Number.isNaN(dt.getTime())
+                      ? d
+                      : dt.toLocaleDateString("vi-VN", { day: "2-digit", month: "2-digit", year: "numeric" });
+                  };
+                  const validFromText = formatValidDate(p.validFrom);
+                  const validToText = formatValidDate(p.validTo);
 
                   return (
-                    <tr key={p.id}>
-                      <td>
-                        <div className={styles.productCell}>
-                          <div className={styles.productIcon}>
-                            <Compass size={20} />
+                    <Fragment key={p.id}>
+                      <tr>
+                        <td>
+                          <div className={styles.productCell}>
+                            <div className={styles.productIcon}>
+                              <Compass size={20} />
+                            </div>
+                            <div>
+                              <span className={styles.productName}>{p.name}</span>
+                              <span className={styles.productId}>ID: {p.id.slice(0, 8)}...</span>
+                            </div>
                           </div>
-                          <div>
-                            <span className={styles.productName}>{p.name}</span>
-                            <span className={styles.productId}>ID: {p.id.slice(0, 8)}...</span>
+                        </td>
+                        <td>
+                          <span className={styles.categoryBadge}>
+                            <Tag size={12} style={{ marginRight: 4 }} />
+                            {p.category}
+                          </span>
+                        </td>
+                        <td>
+                          <div className={styles.priceBlock}>
+                            <span className={styles.salePrice}>{formatMoney(p.salePrice)}</span>
+                            {p.originalPrice != null && p.originalPrice > (p.salePrice || 0) && (
+                              <span className={styles.originalPrice}>
+                                {formatMoney(p.originalPrice)}
+                              </span>
+                            )}
+                            {discount && <span className={styles.discountBadge}>{discount}</span>}
                           </div>
-                        </div>
-                      </td>
-                      <td>
-                        <span className={styles.categoryBadge}>
-                          <Tag size={12} style={{ marginRight: 4 }} />
-                          {p.category}
-                        </span>
-                      </td>
-                      <td>
-                        <div className={styles.priceBlock}>
-                          <span className={styles.salePrice}>{formatMoney(p.salePrice)}</span>
-                          {p.originalPrice != null && p.originalPrice > (p.salePrice || 0) && (
-                            <span className={styles.originalPrice}>
-                              {formatMoney(p.originalPrice)}
+                        </td>
+                        <td>
+                          {officialUrl ? (
+                            <a
+                              href={officialUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className={styles.urlBadge}
+                              title={officialUrl}
+                            >
+                              <ArrowUpRight size={13} />
+                              {officialUrl.replace(/^https?:\/\//, "").slice(0, 22)}...
+                            </a>
+                          ) : (
+                            <span style={{ fontSize: "12px", color: "var(--muted-foreground)" }}>
+                              Chưa gắn link
                             </span>
                           )}
-                          {discount && <span className={styles.discountBadge}>{discount}</span>}
-                        </div>
-                      </td>
-                      <td>
-                        {officialUrl ? (
-                          <a
-                            href={officialUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className={styles.urlBadge}
-                            title={officialUrl}
-                          >
-                            <ArrowUpRight size={13} />
-                            {officialUrl.replace(/^https?:\/\//, "").slice(0, 22)}...
-                          </a>
-                        ) : (
-                          <span style={{ fontSize: "12px", color: "var(--muted-foreground)" }}>
-                            Chưa gắn link
-                          </span>
-                        )}
-                      </td>
-                      <td>
-                        {p.status === "active" ? (
-                          <span className={`${styles.badge} ${styles.badgeActive}`}>
-                            <span className={`${styles.dot} ${styles.dotActive}`} />
-                            Đang hoạt động
-                          </span>
-                        ) : (
-                          <span className={`${styles.badge} ${styles.badgeDraft}`}>
-                            <span className={`${styles.dot} ${styles.dotDraft}`} />
-                            Bản nháp
-                          </span>
-                        )}
-                      </td>
-                      <td>
-                        <div className={styles.actionsGroup}>
-                          <Link
-                            href={`${root}/campaigns/new?product_id=${p.id}`}
-                            className={styles.campaignBtn}
-                            title="Tạo chiến dịch phân phối cho tour này"
-                          >
-                            <FolderPlus size={14} /> Tạo chiến dịch
-                          </Link>
+                        </td>
+                        <td>
+                          {p.status === "active" ? (
+                            <span className={`${styles.badge} ${styles.badgeActive}`}>
+                              <span className={`${styles.dot} ${styles.dotActive}`} />
+                              Đang hoạt động
+                            </span>
+                          ) : (
+                            <span className={`${styles.badge} ${styles.badgeDraft}`}>
+                              <span className={`${styles.dot} ${styles.dotDraft}`} />
+                              Bản nháp
+                            </span>
+                          )}
+                        </td>
+                        <td>
+                          <div className={styles.actionsGroup}>
+                            <button
+                              type="button"
+                              onClick={() => setExpandedId(isExpanded ? null : p.id)}
+                              className={styles.detailToggleBtn}
+                              aria-expanded={isExpanded}
+                              aria-label={`${isExpanded ? "Thu gọn" : "Xem chi tiết"} sản phẩm ${p.name}`}
+                            >
+                              {isExpanded ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+                              {isExpanded ? "Thu gọn" : "Chi tiết"}
+                            </button>
 
-                          <button
-                            type="button"
-                            disabled={isBusy}
-                            onClick={() => handleToggleStatus(p.id, p.status)}
-                            className={`${styles.toggleBtn} ${p.status === "active" ? styles.btnDraft : styles.btnActive} ${isBusy ? styles.btnLoading : ""}`}
-                            aria-label={`${p.status === "active" ? "Tạm dừng" : "Kích hoạt"} sản phẩm ${p.name}`}
-                          >
-                            {p.status === "active" ? (
-                              <>
-                                <PauseCircle size={14} /> Chuyển nháp
-                              </>
-                            ) : (
-                              <>
-                                <PlayCircle size={14} /> Kích hoạt
-                              </>
-                            )}
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
+                            <Link
+                              href={`${root}/campaigns/new?product_id=${p.id}`}
+                              className={styles.campaignBtn}
+                              title="Tạo chiến dịch phân phối cho tour này"
+                            >
+                              <FolderPlus size={14} /> Tạo chiến dịch
+                            </Link>
+
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={() => handleToggleStatus(p.id, p.status)}
+                              className={`${styles.toggleBtn} ${p.status === "active" ? styles.btnDraft : styles.btnActive} ${isBusy ? styles.btnLoading : ""}`}
+                              aria-label={`${p.status === "active" ? "Tạm dừng" : "Kích hoạt"} sản phẩm ${p.name}`}
+                            >
+                              {p.status === "active" ? (
+                                <>
+                                  <PauseCircle size={14} /> Chuyển nháp
+                                </>
+                              ) : (
+                                <>
+                                  <PlayCircle size={14} /> Kích hoạt
+                                </>
+                              )}
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                      {isExpanded && (
+                        <tr className={styles.detailRow}>
+                          <td colSpan={6}>
+                            <div
+                              className={styles.detailPanel}
+                              role="region"
+                              aria-label={`Thông tin chi tiết ${p.name}`}
+                            >
+                              <div className={styles.detailMain}>
+                                <h4>Mô tả sản phẩm / lịch trình</h4>
+                                <p>
+                                  {p.description?.trim()
+                                    ? p.description
+                                    : "Chưa có mô tả chi tiết cho sản phẩm này."}
+                                </p>
+                              </div>
+                              <dl className={styles.detailMeta}>
+                                <div>
+                                  <dt>Giá niêm yết & Giá bán</dt>
+                                  <dd>
+                                    {formatMoney(p.salePrice)}
+                                    {p.originalPrice != null && p.originalPrice > (p.salePrice || 0)
+                                      ? ` (Giá gốc: ${formatMoney(p.originalPrice)})`
+                                      : ""}
+                                  </dd>
+                                </div>
+                                <div>
+                                  <dt>
+                                    <Calendar size={12} style={{ display: "inline", marginRight: 4 }} />
+                                    Thời gian áp dụng
+                                  </dt>
+                                  <dd>
+                                    {validFromText || validToText
+                                      ? `${validFromText || "Hiện tại"} – ${validToText || "Không giới hạn"}`
+                                      : "Chưa giới hạn thời gian"}
+                                  </dd>
+                                </div>
+                                <div>
+                                  <dt>Chiến dịch đang liên kết</dt>
+                                  <dd>{p.campaignsCount ?? 0} chiến dịch</dd>
+                                </div>
+                                <div>
+                                  <dt>Đường dẫn đặt vé & thanh toán</dt>
+                                  <dd className={styles.detailLinks}>
+                                    {p.bookingUrl && (
+                                      <a href={p.bookingUrl} target="_blank" rel="noopener noreferrer">
+                                        Đặt vé <ExternalLink size={12} />
+                                      </a>
+                                    )}
+                                    {p.paymentUrl && (
+                                      <a href={p.paymentUrl} target="_blank" rel="noopener noreferrer">
+                                        Thanh toán <ExternalLink size={12} />
+                                      </a>
+                                    )}
+                                    {!p.bookingUrl && !p.paymentUrl && "Chưa cung cấp"}
+                                  </dd>
+                                </div>
+                              </dl>
+                            </div>
+                          </td>
+                        </tr>
+                      )}
+                    </Fragment>
                   );
                 })}
               </tbody>

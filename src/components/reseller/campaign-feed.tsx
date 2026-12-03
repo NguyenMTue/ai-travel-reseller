@@ -3,7 +3,7 @@
 import { useId, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { MapPin, RefreshCw, Search, SlidersHorizontal } from "lucide-react";
+import { MapPin, RefreshCw, Search, SlidersHorizontal, Users } from "lucide-react";
 
 import { Button } from "@/src/components/ui/button";
 import { Input } from "@/src/components/ui/input";
@@ -12,6 +12,7 @@ import {
   filterCampaigns,
   formatCommission,
   getFilterOptions,
+  parseAudienceTags,
   type CampaignFeedItem,
   type CampaignFilters,
 } from "@/src/lib/reseller/campaign-feed";
@@ -30,6 +31,10 @@ const commissionOptions: {
 ];
 
 function CampaignCard({ campaign, detailBasePath }: { campaign: CampaignFeedItem; detailBasePath: string }) {
+  const audienceTags = parseAudienceTags(campaign.targetAudience);
+  const visibleTags = audienceTags.slice(0, 3);
+  const remainingTagsCount = Math.max(0, audienceTags.length - visibleTags.length);
+
   return (
     <article
       data-testid="campaign-card"
@@ -58,6 +63,32 @@ function CampaignCard({ campaign, detailBasePath }: { campaign: CampaignFeedItem
             {campaign.location?.trim() ? campaign.location : "Chưa có địa điểm"}
           </span>
         </p>
+        {visibleTags.length > 0 && (
+          <div
+            className="mt-3 flex flex-wrap items-center gap-1.5"
+            aria-label="Đối tượng mục tiêu"
+            title={campaign.targetAudience || undefined}
+          >
+            <Users size={14} className="shrink-0 text-primary" aria-hidden="true" />
+            {visibleTags.map((tag) => (
+              <span
+                key={tag}
+                className="inline-block max-w-full truncate rounded-full border border-border bg-secondary/70 px-2.5 py-0.5 text-[11px] font-medium text-primary"
+                title={tag}
+              >
+                {tag}
+              </span>
+            ))}
+            {remainingTagsCount > 0 && (
+              <span
+                className="inline-block rounded-full border border-border bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground"
+                title={audienceTags.slice(3).join(", ")}
+              >
+                +{remainingTagsCount}
+              </span>
+            )}
+          </div>
+        )}
         <dl className="mt-6 border-t border-border pt-5">
           <div>
             <dt className="text-xs text-muted-foreground">Hoa hồng</dt>

@@ -18,6 +18,14 @@ export interface MerchantCampaignListItem {
   targetLocation?: string | null;
 }
 
+type CampaignSortOption =
+  | "default"
+  | "commission_desc"
+  | "commission_asc"
+  | "start_desc"
+  | "start_asc"
+  | "end_asc";
+
 export function CampaignList({
   initialCampaigns = [],
   preview = false,
@@ -28,6 +36,7 @@ export function CampaignList({
   const [campaigns, setCampaigns] = useState<MerchantCampaignListItem[]>(initialCampaigns);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
+  const [sortBy, setSortBy] = useState<CampaignSortOption>("default");
   const [loadingId, setLoadingId] = useState<string | null>(null);
   const [generatingVideoId, setGeneratingVideoId] = useState<string | null>(null);
   const [actionMessage, setActionMessage] = useState<string | null>(null);
@@ -71,17 +80,54 @@ export function CampaignList({
     }
   }
 
-  const filteredCampaigns = campaigns.filter((c) => {
-    const matchesSearch =
-      c.name.toLowerCase().includes(search.toLowerCase()) ||
-      c.productName.toLowerCase().includes(search.toLowerCase());
-    const matchesStatus =
-      statusFilter === "all" ||
-      (statusFilter === "active" && c.status === "active") ||
-      (statusFilter === "paused" && c.status === "paused") ||
-      (statusFilter === "expired" && c.status === "expired");
-    return matchesSearch && matchesStatus;
-  });
+  const filteredCampaigns = campaigns
+    .filter((c) => {
+      const matchesSearch =
+        c.name.toLowerCase().includes(search.toLowerCase()) ||
+        c.productName.toLowerCase().includes(search.toLowerCase());
+      const matchesStatus =
+        statusFilter === "all" ||
+        (statusFilter === "active" && c.status === "active") ||
+        (statusFilter === "paused" && c.status === "paused") ||
+        (statusFilter === "expired" && c.status === "expired");
+      return matchesSearch && matchesStatus;
+    })
+    .sort((a, b) => {
+      const parseTime = (d: string | null): number | null => {
+        if (!d) return null;
+        const ts = new Date(d).getTime();
+        return Number.isNaN(ts) ? null : ts;
+      };
+      if (sortBy === "commission_desc") {
+        if (a.commissionRate == null && b.commissionRate == null) return 0;
+        if (a.commissionRate == null) return 1;
+        if (b.commissionRate == null) return -1;
+        return b.commissionRate - a.commissionRate;
+      }
+      if (sortBy === "commission_asc") {
+        if (a.commissionRate == null && b.commissionRate == null) return 0;
+        if (a.commissionRate == null) return 1;
+        if (b.commissionRate == null) return -1;
+        return a.commissionRate - b.commissionRate;
+      }
+      if (sortBy === "start_desc" || sortBy === "start_asc") {
+        const ta = parseTime(a.startDate);
+        const tb = parseTime(b.startDate);
+        if (ta == null && tb == null) return 0;
+        if (ta == null) return 1;
+        if (tb == null) return -1;
+        return sortBy === "start_desc" ? tb - ta : ta - tb;
+      }
+      if (sortBy === "end_asc") {
+        const ta = parseTime(a.endDate);
+        const tb = parseTime(b.endDate);
+        if (ta == null && tb == null) return 0;
+        if (ta == null) return 1;
+        if (tb == null) return -1;
+        return ta - tb;
+      }
+      return 0;
+    });
 
   async function handleToggleStatus(campaignId: string, currentStatus: string) {
     const targetStatus = currentStatus === "active" ? "paused" : "active";
@@ -220,17 +266,33 @@ export function CampaignList({
             />
           </div>
 
-          <select
-            className={styles.filterSelect}
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
-            aria-label="Lọc theo trạng thái"
-          >
-            <option value="all">Tất cả trạng thái ({campaigns.length})</option>
-            <option value="active">Đang chạy</option>
-            <option value="paused">Tạm dừng</option>
-            <option value="expired">Hết hạn</option>
-          </select>
+          <div style={{ display: "flex", gap: "12px", flexWrap: "wrap", alignItems: "center" }}>
+            <select
+              className={styles.filterSelect}
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+              aria-label="Lọc theo trạng thái"
+            >
+              <option value="all">Tất cả trạng thái ({campaigns.length})</option>
+              <option value="active">Đang chạy</option>
+              <option value="paused">Tạm dừng</option>
+              <option value="expired">Hết hạn</option>
+            </select>
+
+            <select
+              className={styles.filterSelect}
+              value={sortBy}
+              onChange={(e) => setSortBy(e.target.value as CampaignSortOption)}
+              aria-label="Sắp xếp chiến dịch"
+            >
+              <option value="default">Mặc định (Mới nhất)</option>
+              <option value="commission_desc">Hoa hồng: Cao đến thấp</option>
+              <option value="commission_asc">Hoa hồng: Thấp đến cao</option>
+              <option value="start_desc">Ngày bắt đầu: Mới nhất</option>
+              <option value="start_asc">Ngày bắt đầu: Cũ nhất</option>
+              <option value="end_asc">Sắp hết hạn trước</option>
+            </select>
+          </div>
         </div>
 
         <div className={styles.tableContainer}>

@@ -1,4 +1,4 @@
-import { notFound } from "next/navigation";
+import { redirect } from "next/navigation";
 import { ResellerShell } from "@/src/components/reseller/shell";
 import { ResellerLibraryView, type ResellerMediaItem } from "@/src/components/reseller/library-view";
 
@@ -40,7 +40,7 @@ const previewMediaItems: ResellerMediaItem[] = [
     persona: "foodie",
     hook: "Top 5 món ăn phải thử khi dạo thuyền trên sông Hoài Hội An!",
     script:
-      "Cao lầu Bà Bé, bánh mì Phượng, nước mót thảo mộc, chè bắp Cẩm Nam và bánh xèo giòn rụm. Hương vị xứ Quảng đậm đà mà giá lại cực kỳ bình dân.",
+      "Cao lầu Bà Bé, bánh mì Phượng, nước Mót thảo mộc, chè bắp Cẩm Nam và bánh xèo giòn rụm. Hương vị xứ Quảng đậm đà mà giá lại cực kỳ bình dân.",
     caption:
       "🍜 Hành trình ẩm thực Hội An về đêm lung linh ánh đèn hoa đăng. Thưởng thức combo ăn sập phố cổ kết hợp tour thuyền thả hoa đăng truyền thống. #HoiAn #Foodie #TravelLinkAI",
     cta: "🎟️ Đặt chỗ tour ẩm thực Hội An tại [LINK_MUA_VE]",
@@ -51,7 +51,7 @@ const previewMediaItems: ResellerMediaItem[] = [
 ];
 
 export default async function PreviewResellerLibraryPage() {
-  if (process.env.NODE_ENV !== "development") notFound();
+  if (process.env.NODE_ENV !== "development") redirect("/login?next=/reseller/library");
 
   return (
     <ResellerShell preview>

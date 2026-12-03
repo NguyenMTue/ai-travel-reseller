@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
-import { ArrowDownLeft, Clock3, RefreshCw, Wallet } from "lucide-react";
+import { AlertTriangle, ArrowDownLeft, Clock3, RefreshCw, Wallet } from "lucide-react";
 import {
   formatWalletDate,
   formatWalletMoney,
@@ -10,7 +10,7 @@ import {
   type WalletSummary,
   type PayoutRequestItem,
 } from "@/src/lib/reseller/wallet";
-import { PayoutModal } from "./payout-modal";
+import { PayoutModal, type SavedBankAccount } from "./payout-modal";
 import styles from "./wallet.module.css";
 
 export function WalletLoading() {
@@ -43,6 +43,30 @@ export function WalletDashboard({
 
   const b = wallet.balances,
     m = wallet.order_metrics;
+
+  const pendingPayouts = payouts.filter(
+    (p) => p.status === "pending" || p.status === "processing"
+  );
+  const pendingPayoutsSum = pendingPayouts.reduce(
+    (sum, p) => sum + Number(p.amount || 0),
+    0
+  );
+  const effectivePendingPayoutAmount = Math.max(
+    b.pending_payout_balance ?? 0,
+    pendingPayoutsSum
+  );
+  const latestPayout = payouts[0];
+  const lastBankAccount: SavedBankAccount | null =
+    latestPayout &&
+    latestPayout.bank_name &&
+    latestPayout.account_number &&
+    latestPayout.account_name
+      ? {
+          bankName: latestPayout.bank_name,
+          accountNumber: latestPayout.account_number,
+          accountName: latestPayout.account_name,
+        }
+      : null;
 
   const filteredCommissions = wallet.recent_commissions.filter((item) => {
     if (dateFilter === "all") return true;
@@ -107,6 +131,23 @@ export function WalletDashboard({
       <p className={styles.updated}>
         Cập nhật: {formatWalletDate(wallet.last_updated, true)} · Giờ Việt Nam (UTC+7) · Đơn vị: VNĐ
       </p>
+      {(pendingPayouts.length > 0 || effectivePendingPayoutAmount > 0) && (
+        <div className={styles.pendingPayoutAlert} role="status">
+          <AlertTriangle size={18} aria-hidden="true" />
+          <div>
+            <strong>
+              Bạn đang có{" "}
+              {pendingPayouts.length > 0
+                ? `${pendingPayouts.length} lệnh rút tiền`
+                : "lệnh rút tiền"}{" "}
+              chờ xử lý ({formatWalletMoney(effectivePendingPayoutAmount)}).
+            </strong>
+            <p>
+              Số tiền này đang được giữ chỗ và đã khấu trừ khỏi số dư khả dụng. Thời gian đối soát dự kiến trong 24 giờ làm việc; vui lòng tránh tạo lệnh rút trùng lặp nếu không cần thiết.
+            </p>
+          </div>
+        </div>
+      )}
       <section aria-label="Tóm tắt hoa hồng" className={styles.balances}>
         <article className={styles.earnings}>
           <span className={styles.cardIcon}>
@@ -395,7 +436,10 @@ export function WalletDashboard({
         isOpen={isPayoutOpen}
         onClose={() => setIsPayoutOpen(false)}
         availableBalance={b.available_balance}
-        pendingPayoutBalance={b.pending_payout_balance}
+        pendingPayoutBalance={effectivePendingPayoutAmount}
+        pendingPayoutCount={pendingPayouts.length}
+        resellerId={wallet.reseller_id}
+        lastBankAccount={lastBankAccount}
         onSuccess={handleRefresh}
       />
     </div>
