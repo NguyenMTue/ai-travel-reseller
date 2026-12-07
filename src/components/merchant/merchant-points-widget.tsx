@@ -205,7 +205,7 @@ export function MerchantPointsWidget({
             <div className="flex items-center gap-2">
               <h3 className="font-semibold text-slate-900 text-sm">Điểm Thưởng Merchant</h3>
               <span
-                className={`rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ${currentTier.badge}`}
+                className={`rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider whitespace-nowrap shrink-0 ${currentTier.badge}`}
               >
                 {data?.tier}
               </span>

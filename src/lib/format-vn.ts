@@ -15,6 +15,30 @@ function parseValidDate(
   return Number.isNaN(date.getTime()) ? null : date;
 }
 
+function getPartsVN(date: Date): Record<string, string> {
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: VN_TIMEZONE,
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hour12: false,
+  }).formatToParts(date);
+
+  const map: Record<string, string> = {};
+  for (const part of parts) {
+    if (part.type !== "literal") {
+      map[part.type] = part.value;
+    }
+  }
+  if (map.hour === "24") {
+    map.hour = "00";
+  }
+  return map;
+}
+
 /**
  * Formats a date deterministically in `Asia/Ho_Chi_Minh` (`vi-VN`, `DD/MM/YYYY`).
  * Date-only `YYYY-MM-DD` strings preserve calendar components without shifting across UTC boundaries.
@@ -36,12 +60,8 @@ export function formatDateVN(
     return typeof input === "string" && input.trim() ? input.trim() : fallback;
   }
 
-  return new Intl.DateTimeFormat("vi-VN", {
-    timeZone: VN_TIMEZONE,
-    day: "2-digit",
-    month: "2-digit",
-    year: "numeric",
-  }).format(date);
+  const p = getPartsVN(date);
+  return `${p.day}/${p.month}/${p.year}`;
 }
 
 /**
@@ -57,13 +77,10 @@ export function formatTimeVN(
     return fallback;
   }
 
-  return new Intl.DateTimeFormat("vi-VN", {
-    timeZone: VN_TIMEZONE,
-    hour: "2-digit",
-    minute: "2-digit",
-    ...(options?.includeSeconds ? { second: "2-digit" } : {}),
-    hour12: false,
-  }).format(date);
+  const p = getPartsVN(date);
+  return options?.includeSeconds
+    ? `${p.hour}:${p.minute}:${p.second}`
+    : `${p.hour}:${p.minute}`;
 }
 
 /**
@@ -78,16 +95,8 @@ export function formatDateTimeVN(
     return typeof input === "string" && input.trim() ? input.trim() : fallback;
   }
 
-  return new Intl.DateTimeFormat("vi-VN", {
-    timeZone: VN_TIMEZONE,
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-    day: "2-digit",
-    month: "2-digit",
-    year: "numeric",
-    hour12: false,
-  }).format(date);
+  const p = getPartsVN(date);
+  return `${p.hour}:${p.minute}:${p.second} ${p.day}/${p.month}/${p.year}`;
 }
 
 /**
