@@ -113,6 +113,7 @@ export type BookingRequest = {
   customerPhone: string;
   customerEmail: string;
   note?: string;
+  voucherCode?: string;
   refCode?: string;
   campaignId?: string;
   productId?: string;

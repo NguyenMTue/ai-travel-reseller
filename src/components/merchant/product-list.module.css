@@ -53,17 +53,17 @@
 .dotDraft { background: #f59e0b; }
 
 .actionsGroup { display: flex; align-items: center; gap: 8px; justify-content: flex-end; }
-.toggleBtn { display: inline-flex; align-items: center; gap: 5px; padding: 6px 12px; border-radius: 6px; font-size: 12px; font-weight: 500; cursor: pointer; transition: all 0.15s; border: 1px solid var(--border); }
+.toggleBtn { display: inline-flex; align-items: center; gap: 5px; min-height: 36px; padding: 6px 12px; border-radius: 6px; font-size: 12px; font-weight: 500; cursor: pointer; transition: all 0.15s; border: 1px solid var(--border); }
 .btnDraft { background: var(--white); color: #b45309; border-color: #fde68a; }
 .btnDraft:hover { background: #fffbeb; }
 .btnActive { background: #0284c7; color: #ffffff; border-color: #0284c7; }
 .btnActive:hover { background: #0369a1; }
 .btnLoading { opacity: 0.6; cursor: wait; }
 
-.campaignBtn { display: inline-flex; align-items: center; gap: 4px; padding: 6px 12px; border-radius: 6px; font-size: 12px; font-weight: 500; background: var(--secondary); color: var(--foreground); border: 1px solid var(--border); text-decoration: none; transition: background 0.15s; }
+.campaignBtn { display: inline-flex; align-items: center; gap: 4px; min-height: 36px; padding: 6px 12px; border-radius: 6px; font-size: 12px; font-weight: 500; background: var(--secondary); color: var(--foreground); border: 1px solid var(--border); text-decoration: none; transition: background 0.15s; }
 .campaignBtn:hover { background: #d7e6dc; border-color: var(--primary); }
 
-.detailToggleBtn { display: inline-flex; align-items: center; gap: 4px; padding: 6px 12px; border-radius: 6px; font-size: 12px; font-weight: 500; background: var(--white); color: var(--primary); border: 1px solid var(--border); cursor: pointer; transition: all 0.15s; }
+.detailToggleBtn { display: inline-flex; align-items: center; gap: 4px; min-height: 36px; padding: 6px 12px; border-radius: 6px; font-size: 12px; font-weight: 500; background: var(--white); color: var(--primary); border: 1px solid var(--border); cursor: pointer; transition: all 0.15s; }
 .detailToggleBtn:hover { background: var(--secondary); border-color: var(--primary); }
 
 .detailRow td { background: #f8faf9; padding: 0; border-bottom: 1px solid var(--border); }
@@ -90,3 +90,9 @@
 .messageError { background: #fef2f2; color: #991b1b; border: 1px solid #fecaca; }
 
 .footer { border-top: 1px solid var(--border); padding: 24px; text-align: center; font-size: 13px; color: var(--muted-foreground); }
+@media (max-width: 767px) {
+  .searchBox input,
+  .filterSelect {
+    font-size: 16px;
+  }
+}

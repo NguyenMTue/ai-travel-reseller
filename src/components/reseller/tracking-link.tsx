@@ -10,6 +10,7 @@ import { useTrackingScope } from "./tracking-scope";
 import { trackingUrlAudience, generateVoucherCode } from "@/src/lib/reseller/tracking-cta";
 import { ShareActions } from "./share-actions";
 import type { PosterDetails } from "@/src/lib/reseller/canvas-qr";
+import { shouldCloseOnBackdropClick } from "@/src/lib/reseller/tracking-dialog";
 
 type ModalTab = "all" | "link" | "qr" | "voucher";
 type CopyState = "idle" | "pending" | "success" | "error";
@@ -38,6 +39,7 @@ function TrackingLinkDialog({ input, request = requestLiveTrackingLink, preview 
   const copying = useRef(false);
   const voucherCopying = useRef(false);
   const mounted = useRef(false);
+  const startedInsideBody = useRef(false);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   const allowed = !blocked && (preview || isLiveTrackingEnabled());
   const locked = result?.status === "success" || result?.status === "uncertain" || result?.status === "session";
@@ -95,7 +97,23 @@ function TrackingLinkDialog({ input, request = requestLiveTrackingLink, preview 
   return <section className="mt-6" aria-label="Link tiếp thị">
     <Button ref={opener} onClick={() => { dialog.current?.showModal(); heading.current?.focus(); }}>Tạo link</Button>
     <dialog ref={dialog} className={styles.dialog} aria-labelledby="tracking-title" aria-describedby="tracking-help"
-      onClose={() => opener.current?.focus()}
+      onClose={() => {
+        startedInsideBody.current = false;
+        opener.current?.focus();
+      }}
+      onClick={(event) => {
+        const fromInside = startedInsideBody.current;
+        startedInsideBody.current = false;
+        if (
+          shouldCloseOnBackdropClick({
+            target: event.target,
+            currentTarget: event.currentTarget,
+            startedInsideBody: fromInside,
+          })
+        ) {
+          dialog.current?.close();
+        }
+      }}
       onKeyDown={event => {
         if (event.key !== "Tab" || event.ctrlKey || event.altKey || event.metaKey) return;
         const controls = Array.from(event.currentTarget.querySelectorAll<HTMLElement>(
@@ -111,7 +129,13 @@ function TrackingLinkDialog({ input, request = requestLiveTrackingLink, preview 
           event.preventDefault(); first.focus();
         }
       }}>
-      <div className={styles.body}>
+      <div
+        className={styles.body}
+        onPointerDown={() => {
+          startedInsideBody.current = true;
+        }}
+        onClick={(event) => event.stopPropagation()}
+      >
         <div className={styles.header}>
           <h2 id="tracking-title" ref={heading} tabIndex={-1} className={styles.title}>Link tiếp thị & QR</h2>
           <Button variant="outline" className={styles.close} aria-label="Đóng cửa sổ tạo link" onClick={() => dialog.current?.close()}>×</Button>

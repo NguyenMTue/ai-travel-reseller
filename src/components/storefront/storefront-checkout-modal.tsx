@@ -9,6 +9,12 @@ import { getStorefrontPrice, getBookingTotals } from "@/src/lib/storefront/prici
 import { createBookingDraft, localDate, validateBooking, type BookingDraft } from "@/src/lib/storefront/booking";
 import { demoCheckoutGateway, readCheckoutQuote, readPaidTicket, type CheckoutGateway, type CheckoutQuote, type IssuedTicket } from "@/src/lib/storefront/checkout";
 import { formatPrice } from "@/src/lib/storefront/format";
+import {
+  normalizeVoucherCode,
+  validateVoucherCodeLocally,
+  type ValidatedVoucher,
+  type VoucherValidationResult,
+} from "@/src/lib/storefront/voucher";
 
 type Props = {
   isOpen: boolean; onClose: () => void; data: StorefrontData; initialPackage?: StorefrontPackage;
@@ -30,12 +36,17 @@ export function StorefrontCheckoutModal({ isOpen, onClose, data, initialPackage,
   const [commission, setCommission] = useState<{ netAmount?: number }>();
   const [busy, setBusy] = useState(false), [error, setError] = useState("");
   const [message, setMessage] = useState(""), [copied, setCopied] = useState("");
+  const [voucherInput, setVoucherInput] = useState("");
+  const [appliedVoucher, setAppliedVoucher] = useState<ValidatedVoucher | null>(null);
+  const [voucherBusy, setVoucherBusy] = useState(false);
+  const [voucherError, setVoucherError] = useState("");
+  const [voucherMessage, setVoucherMessage] = useState("");
   const lock = useRef(false), controller = useRef<AbortController | null>(null);
   const panel = useRef<HTMLDivElement>(null);
   const errorSummary = useRef<HTMLParagraphElement>(null);
   const price = getStorefrontPrice(data, selected);
-  const totals = getBookingTotals(price, adultCount, childCount);
-  const request: BookingRequest = { packageId: selected?.id ?? "default", packageName: selected?.name ?? data.product.name, packagePrice: price.salePrice, travelDate, adultCount, childCount, customerName: name.trim(), customerPhone: phone, customerEmail: email.trim(), refCode: data.tracking?.refCode, campaignId: data.campaign?.id, productId: data.product.id, merchantSlug: data.merchant.slug };
+  const totals = getBookingTotals(price, adultCount, childCount, appliedVoucher);
+  const request: BookingRequest = { packageId: selected?.id ?? "default", packageName: selected?.name ?? data.product.name, packagePrice: price.salePrice, travelDate, adultCount, childCount, customerName: name.trim(), customerPhone: phone, customerEmail: email.trim(), voucherCode: appliedVoucher?.code, refCode: data.tracking?.refCode || appliedVoucher?.resellerId, campaignId: data.campaign?.id, productId: data.product.id, merchantSlug: data.merchant.slug };
   const fingerprint = JSON.stringify({ request, total: totals.totalAmount });
   const currentStep = prepared?.fingerprint === fingerprint ? step : "form";
 
@@ -69,7 +80,7 @@ export function StorefrontCheckoutModal({ isOpen, onClose, data, initialPackage,
     lock.current = true; setBusy(true); setError(""); setMessage("");
     try {
       const cached = prepared?.fingerprint === fingerprint ? prepared : undefined;
-      const draft = cached?.draft ?? createBookingDraft(request, price, "REQ-" + crypto.randomUUID());
+      const draft = cached?.draft ?? createBookingDraft(request, price, "REQ-" + crypto.randomUUID(), appliedVoucher);
       const next = { fingerprint, draft, quote: cached?.quote };
       setPrepared(next); setTicket(undefined); setTicketImage(""); setStep("payment");
       if (next.quote) return;
@@ -132,6 +143,63 @@ export function StorefrontCheckoutModal({ isOpen, onClose, data, initialPackage,
     try { await navigator.clipboard.writeText(value); setCopied("Đã sao chép " + label); }
     catch { setCopied("Không sao chép được; vui lòng chọn thông tin hiển thị."); }
   }
+  async function handleApplyVoucher() {
+    if (busy || voucherBusy) return;
+    const normalized = normalizeVoucherCode(voucherInput);
+    if (!normalized) {
+      setVoucherError("Vui lòng nhập mã voucher.");
+      setVoucherMessage("");
+      return;
+    }
+
+    setVoucherBusy(true);
+    setVoucherError("");
+    setVoucherMessage("");
+
+    let result: VoucherValidationResult;
+    try {
+      const response = await fetch("/api/storefront/voucher/validate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          code: normalized,
+          campaignId: data.campaign?.id,
+          productId: data.product.id,
+          merchantSlug: data.merchant.slug,
+        }),
+      });
+      if (response.ok) {
+        const payload = (await response.json().catch(() => null)) as VoucherValidationResult | null;
+        result =
+          payload && typeof payload === "object" && "valid" in payload
+            ? payload
+            : validateVoucherCodeLocally(normalized, { allowUnverifiedResellerPattern: true });
+      } else {
+        result = validateVoucherCodeLocally(normalized, { allowUnverifiedResellerPattern: true });
+      }
+    } catch {
+      result = validateVoucherCodeLocally(normalized, { allowUnverifiedResellerPattern: true });
+    } finally {
+      setVoucherBusy(false);
+    }
+
+    if (result.valid) {
+      setAppliedVoucher(result.voucher);
+      setVoucherInput(result.voucher.code);
+      setVoucherMessage(result.message);
+      setVoucherError("");
+    } else {
+      setAppliedVoucher(null);
+      setVoucherError(result.error);
+      setVoucherMessage("");
+    }
+  }
+  function handleRemoveVoucher() {
+    setAppliedVoucher(null);
+    setVoucherInput("");
+    setVoucherError("");
+    setVoucherMessage("");
+  }
   if (!isOpen) return null;
   const quote = prepared?.quote;
 
@@ -171,9 +239,72 @@ export function StorefrontCheckoutModal({ isOpen, onClose, data, initialPackage,
               <label className="block text-sm font-medium">Số điện thoại<input aria-label="Số điện thoại" type="tel" inputMode="tel" autoComplete="tel" required maxLength={30} value={phone} onChange={e => setPhone(e.target.value)} className={inputClass} /></label>
               <label className="block text-sm font-medium">Email nhận vé (tùy chọn)<input aria-label="Email nhận vé" type="email" autoComplete="email" maxLength={254} value={email} onChange={e => setEmail(e.target.value)} className={inputClass} /></label>
             </fieldset>
+            <div className="space-y-2 rounded-xl border border-slate-200 bg-white p-3">
+              <label htmlFor="storefront-voucher-input" className="block text-sm font-medium text-slate-900">
+                Mã ưu đãi / Voucher (tùy chọn)
+              </label>
+              <div className="flex flex-wrap items-center gap-2">
+                <input
+                  id="storefront-voucher-input"
+                  aria-label="Mã voucher"
+                  data-testid="storefront-voucher-input"
+                  placeholder="Nhập mã voucher (VD: TRAVELLINK5)"
+                  maxLength={32}
+                  value={voucherInput}
+                  onChange={e => {
+                    setVoucherInput(e.target.value);
+                    if (voucherError) setVoucherError("");
+                  }}
+                  onKeyDown={e => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      if (!busy && !voucherBusy) void handleApplyVoucher();
+                    }
+                  }}
+                  disabled={busy || voucherBusy}
+                  className={inputClass + " min-w-0 flex-1 uppercase"}
+                />
+                <button
+                  type="button"
+                  data-testid="storefront-apply-voucher-btn"
+                  onClick={() => void handleApplyVoucher()}
+                  disabled={busy || voucherBusy}
+                  className={buttonClass + " shrink-0 border border-[#204e4c] bg-white text-[#204e4c] hover:bg-emerald-50"}
+                >
+                  {voucherBusy ? "Đang kiểm tra…" : "Áp dụng"}
+                </button>
+                {appliedVoucher && (
+                  <button
+                    type="button"
+                    data-testid="storefront-remove-voucher-btn"
+                    onClick={handleRemoveVoucher}
+                    disabled={busy || voucherBusy}
+                    className={buttonClass + " shrink-0 border border-slate-300 bg-slate-50 text-slate-700 hover:bg-slate-100"}
+                  >
+                    Gỡ
+                  </button>
+                )}
+              </div>
+              {voucherError && (
+                <p role="alert" data-testid="storefront-voucher-error" className="text-xs font-medium text-rose-700">
+                  {voucherError}
+                </p>
+              )}
+              {voucherMessage && (
+                <p role="status" data-testid="storefront-voucher-success" className="text-xs font-medium text-emerald-700">
+                  {voucherMessage}
+                </p>
+              )}
+            </div>
             <div className="space-y-2 rounded-xl bg-slate-50 p-3 text-sm">
               <p>Người lớn: {adultCount || 0} × {formatPrice(totals.adultPrice)} ₫</p><p>Trẻ em: {childCount || 0} × {formatPrice(totals.childPrice)} ₫</p>
-              {totals.discountAmount > 0 && <p className="text-emerald-800">Ưu đãi đối tác đã xác nhận: −{formatPrice(totals.discountAmount)} ₫</p>}
+              {totals.discountAmount > 0 && (
+                <p className="text-emerald-800">
+                  {appliedVoucher
+                    ? `Mã voucher ${appliedVoucher.code} (-${totals.discountPercent}%): −${formatPrice(totals.discountAmount)} ₫`
+                    : `Ưu đãi đối tác đã xác nhận (-${totals.discountPercent}%): −${formatPrice(totals.discountAmount)} ₫`}
+                </p>
+              )}
               <div className="flex flex-wrap justify-between gap-2 border-t border-slate-200 pt-2 font-bold"><span>Tổng tiền thanh toán:</span><strong>{Number.isFinite(totals.totalAmount) ? formatPrice(totals.totalAmount) : "—"} ₫</strong></div>
               <p className="text-xs text-slate-600">Đối tác sẽ xác nhận lại giá và thông tin chuyển khoản trước khi bạn thanh toán.</p>
             </div>

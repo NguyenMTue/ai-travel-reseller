@@ -63,6 +63,7 @@ export const demoCheckoutGateway: CheckoutGateway = {
           customerPhone: draft?.customerPhone || "0905188899",
           customerEmail: draft?.customerEmail,
           packageName: draft?.packageName,
+          voucherCode: draft?.voucherCode,
           ticketCode: code,
           refCode: draft?.refCode,
           campaignId: draft?.campaignId,

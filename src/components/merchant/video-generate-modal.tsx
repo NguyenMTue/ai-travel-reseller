@@ -1469,7 +1469,7 @@ function VideoGenerateSession({
                         <span>Thời lượng Video AI: </span>
                         <strong className="text-foreground">
                           {videoResult.cost_breakdown.duration_seconds}s (
-                          {videoResult.cost_breakdown.output_tokens.toLocaleString()}{" "}
+                          {videoResult.cost_breakdown.output_tokens.toLocaleString("vi-VN")}{" "}
                           tokens)
                         </strong>
                       </div>

@@ -223,7 +223,7 @@ export function CampaignFeed({ campaigns, detailBasePath = "/reseller/campaigns"
             </label>
             <select
               id={`${fieldId}-category`}
-              className="min-h-12 w-full min-w-0 text-sm"
+              className="min-h-12 w-full min-w-0 text-base md:text-sm"
               value={filters.category}
               onChange={(event) => setFilters({ ...filters, category: event.target.value })}
             >
@@ -240,7 +240,7 @@ export function CampaignFeed({ campaigns, detailBasePath = "/reseller/campaigns"
             </label>
             <select
               id={`${fieldId}-location`}
-              className="min-h-12 w-full min-w-0 text-sm"
+              className="min-h-12 w-full min-w-0 text-base md:text-sm"
               value={filters.location}
               onChange={(event) => setFilters({ ...filters, location: event.target.value })}
             >
@@ -257,7 +257,7 @@ export function CampaignFeed({ campaigns, detailBasePath = "/reseller/campaigns"
             </label>
             <select
               id={`${fieldId}-commission`}
-              className="min-h-12 w-full min-w-0 text-sm"
+              className="min-h-12 w-full min-w-0 text-base md:text-sm"
               value={filters.commission}
               onChange={(event) => {
                 const option = commissionOptions.find((item) => item.value === event.target.value);

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { ArrowLeft, ArrowUpRight, Calendar, ChevronDown, ChevronUp, Compass, ExternalLink, FolderPlus, Package, PauseCircle, PlayCircle, Plus, Search, Tag } from "lucide-react";
 import { Button } from "@/src/components/ui/button";
 import type { MerchantProductDetail } from "@/src/lib/merchant/product-service";
+import { formatDateVN } from "@/src/lib/format-vn";
 import styles from "./product-list.module.css";
 
 type ProductSortOption = "newest" | "oldest" | "price_desc" | "price_asc" | "discount_desc";
@@ -322,13 +323,8 @@ export function ProductList({
                   const officialUrl = p.paymentUrl || p.bookingUrl;
                   const isBusy = loadingId === p.id;
                   const isExpanded = expandedId === p.id;
-                  const formatValidDate = (d: string | null) => {
-                    if (!d) return null;
-                    const dt = new Date(d);
-                    return Number.isNaN(dt.getTime())
-                      ? d
-                      : dt.toLocaleDateString("vi-VN", { day: "2-digit", month: "2-digit", year: "numeric" });
-                  };
+                  const formatValidDate = (d: string | null) =>
+                    d ? formatDateVN(d) : null;
                   const validFromText = formatValidDate(p.validFrom);
                   const validToText = formatValidDate(p.validTo);
 

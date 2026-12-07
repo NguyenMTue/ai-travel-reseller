@@ -63,3 +63,4 @@
 
 .libraryToolbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;max-width:100%;min-width:0}
 .libraryToolbar button{max-width:100%;white-space:normal;height:auto;padding-block:10px}
+@media(max-width:767px){.searchInput input,.filters select,.campaignSelect{font-size:16px}}

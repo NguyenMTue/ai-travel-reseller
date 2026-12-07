@@ -32,21 +32,20 @@ test("next honors Reseller destination and rejects wrong-role, external and enco
   }
 });
 
-test("direct wrong-role portals never render Dashboard, Campaign form or Feed data", async ({ page }) => {
+test("direct wrong-role portals redirect to authorized portal and never render wrong-role UI", async ({ page }) => {
   await login(page, "reseller");
   await expect(page).toHaveURL(/\/reseller\/campaigns$/);
   for (const path of ["/merchant", "/merchant/campaigns/new"]) {
     await page.goto(path);
-    await expect(page.getByRole("heading", { name: "Bạn chưa có quyền Merchant" })).toBeVisible();
+    await expect(page).toHaveURL(/\/reseller\/campaigns$/);
     await expect(page.locator(".dashboard-main")).toHaveCount(0);
     await expect(page.getByRole("form", { name: "Thông tin chiến dịch" })).toHaveCount(0);
-    expect(new URL(page.url()).pathname).toBe(path);
   }
   await login(page, "merchant");
   await expect(page).toHaveURL(/\/merchant$/);
   await page.goto("/reseller/campaigns");
-  await expect(page.getByRole("heading", { name: "Bạn chưa có quyền Cộng tác viên" })).toBeVisible();
-  expect(new URL(page.url()).pathname).toBe("/reseller/campaigns");
+  await expect(page).toHaveURL(/\/merchant$/);
+  await expect(page.locator(".dashboard-main")).toBeVisible();
 });
 
 test("unauthenticated portals preserve exact next; public preview stays separate", async ({ page }) => {

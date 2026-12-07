@@ -537,6 +537,8 @@ textarea::placeholder {
 .legal-links {
   font-size: 12px;
   color: var(--primary);
+  max-width: 100%;
+  min-width: 0;
 }
 .legal-links a,
 .footer-chat {
@@ -571,6 +573,8 @@ textarea::placeholder {
 }
 .auth-shell {
   min-height: 100dvh;
+  max-width: 100%;
+  overflow-x: hidden;
   display: grid;
   grid-template-columns: 44% 56%;
 }
@@ -613,6 +617,9 @@ textarea::placeholder {
   padding: 32px 48px;
   display: flex;
   flex-direction: column;
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: hidden;
 }
 .back-link {
   font-size: 12px;
@@ -621,6 +628,7 @@ textarea::placeholder {
 .auth-card {
   width: 100%;
   max-width: 420px;
+  min-width: 0;
   margin: auto;
   padding: 40px 0;
 }
@@ -772,7 +780,8 @@ textarea::placeholder {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  padding: 5px 8px;
+  min-height: 40px;
+  padding: 8px 10px;
   border-radius: 6px;
   border: 1px solid transparent;
   background: transparent;
@@ -805,6 +814,11 @@ textarea::placeholder {
   border-color: var(--border);
   color: var(--foreground);
   font-weight: 600;
+  min-height: 44px;
+  min-width: 0;
+  max-width: 100%;
+  white-space: normal;
+  text-align: center;
   box-shadow: 0 1px 2px rgba(16, 24, 40, 0.04);
 }
 .auth-google-btn:hover:not(:disabled) {
@@ -813,14 +827,16 @@ textarea::placeholder {
 }
 .auth-social-grid {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 9px;
 }
 .auth-social-secondary-btn {
   background: var(--white);
   font-size: 12px;
-  min-height: 42px;
-  padding: 9px 12px;
+  min-height: 44px;
+  min-width: 0;
+  width: 100%;
+  padding: 9px 10px;
 }
 .auth-social-secondary-btn:disabled {
   background: var(--muted);
@@ -860,6 +876,8 @@ textarea::placeholder {
 }
 .auth-quick-demo-toggle {
   width: 100%;
+  min-height: 44px;
+  min-width: 0;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -869,7 +887,10 @@ textarea::placeholder {
   color: var(--primary);
   font-size: 11px;
   font-weight: 600;
-  padding: 4px 6px;
+  padding: 10px 12px;
+  white-space: normal;
+  text-align: center;
+  line-height: 1.4;
 }
 .auth-quick-demo-toggle svg {
   width: 14px;
@@ -878,7 +899,7 @@ textarea::placeholder {
 }
 .auth-quick-demo-grid {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 7px;
   margin-top: 9px;
 }
@@ -888,6 +909,8 @@ textarea::placeholder {
   align-items: center;
   text-align: center;
   gap: 5px;
+  min-width: 0;
+  min-height: 44px;
   padding: 9px 6px;
   background: var(--white);
   border: 1px solid var(--border);
@@ -923,6 +946,9 @@ textarea::placeholder {
   color: var(--muted-foreground);
 }
 .auth-bottom {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
   text-align: center;
   font-size: 9px;
   color: var(--muted-foreground);
@@ -1858,18 +1884,18 @@ tr:last-child td {
     width: 100%;
   }
   .auth-shell {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
   .auth-art {
     display: none;
   }
   .auth-main {
-    padding: 24px;
+    padding: 20px 16px;
     min-height: 100dvh;
   }
   .auth-card {
-    max-width: 430px;
-    padding-block: 35px;
+    max-width: 100%;
+    padding-block: 24px;
   }
   .auth-heading h1 {
     font-size: 33px;
@@ -2072,6 +2098,44 @@ tr:last-child td {
   }
   .auth-heading > p:last-child {
     font-size: 11px;
+  }
+}
+@media (max-width: 767px) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="hidden"]),
+  select,
+  textarea,
+  .input,
+  .search-input input,
+  .product-filters select,
+  .preview-banner select,
+  .chat-compose textarea {
+    font-size: 16px;
+  }
+  :where(
+    button:not([data-compact-touch]),
+    [role="button"]:not([data-compact-touch]),
+    .button:not([data-compact-touch])
+  ) {
+    min-height: 36px;
+  }
+}
+@media (max-width: 640px) {
+  .auth-social-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .legal-links {
+    gap: 4px 14px;
+    max-width: 100%;
+  }
+  .auth-bottom .legal-links {
+    width: 100%;
+    justify-content: center;
+  }
+  .auth-quick-demo-grid {
+    gap: 6px;
+  }
+  .auth-quick-role-btn {
+    padding: 8px 4px;
   }
 }
 @media (max-width: 360px) {

@@ -11,6 +11,7 @@ import {
   type PayoutRequestItem,
 } from "@/src/lib/reseller/wallet";
 import { PayoutModal, type SavedBankAccount } from "./payout-modal";
+import { formatIsoDateVN } from "@/src/lib/format-vn";
 import styles from "./wallet.module.css";
 
 export function WalletLoading() {
@@ -74,8 +75,7 @@ export function WalletDashboard({
     if (isNaN(itemDate)) return true;
     const now = Date.now();
     if (dateFilter === "today") {
-      const startOfToday = new Date();
-      startOfToday.setHours(0, 0, 0, 0);
+      const startOfToday = new Date(`${formatIsoDateVN()}T00:00:00+07:00`);
       return itemDate >= startOfToday.getTime();
     }
     if (dateFilter === "7d") {

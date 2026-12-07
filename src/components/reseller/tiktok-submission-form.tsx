@@ -26,6 +26,7 @@ import {
   Check,
 } from "lucide-react";
 import type { AdminTikTokTestLink } from "@/src/lib/tiktok/admin-test-links";
+import { formatTimeVN } from "@/src/lib/format-vn";
 
 type TikTokMetricsSource = "tikwm_live" | "oembed_only" | "dev_simulated";
 
@@ -539,7 +540,7 @@ export function TikTokSubmissionForm({
                 setSuccessPost(null);
                 setUrl(buildClientDemoUrl("matched", contentId, campaignId));
               }}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white shadow-2xs hover:bg-emerald-700 transition"
+              className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white shadow-2xs hover:bg-emerald-700 transition"
             >
               <ShieldCheck className="h-3.5 w-3.5" />
               🧪 Điền Link Demo Khớp Video AI ({fingerprintTag})
@@ -556,7 +557,7 @@ export function TikTokSubmissionForm({
                 setSuccessPost(null);
                 setUrl(buildClientDemoUrl("mismatched", contentId, campaignId));
               }}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-rose-300 bg-rose-50 px-3 py-1.5 text-xs font-semibold text-rose-800 hover:bg-rose-100 transition"
+              className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-rose-300 bg-rose-50 px-3 py-1.5 text-xs font-semibold text-rose-800 hover:bg-rose-100 transition"
             >
               <ShieldAlert className="h-3.5 w-3.5 text-rose-600" />
               ⚠️ Thử Link Sai Nội Dung (Demo Chặn Gian Lận)
@@ -574,7 +575,7 @@ export function TikTokSubmissionForm({
             onChange={(e) => setUrl(e.target.value)}
             placeholder="https://www.tiktok.com/@username/video/7400000000000000000 hoặc https://vt.tiktok.com/..."
             disabled={loading}
-            className="w-full rounded-xl border border-slate-200 bg-slate-50/50 px-4 py-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-emerald-600 focus:bg-white focus:outline-none focus:ring-4 focus:ring-emerald-500/10 disabled:opacity-60 transition"
+            className="w-full rounded-xl border border-slate-200 bg-slate-50/50 px-4 py-3 text-base md:text-sm text-slate-900 placeholder:text-slate-400 focus:border-emerald-600 focus:bg-white focus:outline-none focus:ring-4 focus:ring-emerald-500/10 disabled:opacity-60 transition"
           />
         </div>
 
@@ -658,10 +659,7 @@ export function TikTokSubmissionForm({
               <span className="rounded-full bg-white px-2 py-0.5 text-[10px] font-medium text-slate-600 border border-slate-200">
                 Nguồn: {getMetricsSourceLabel(successPost.metricsSource)}
                 {successPost.lastSyncedAt
-                  ? ` · ${new Date(successPost.lastSyncedAt).toLocaleTimeString("vi-VN", {
-                      hour: "2-digit",
-                      minute: "2-digit",
-                    })}`
+                  ? ` · ${formatTimeVN(successPost.lastSyncedAt)}`
                   : ""}
               </span>
               <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-[11px] font-bold text-emerald-800">

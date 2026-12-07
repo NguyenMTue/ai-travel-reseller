@@ -60,7 +60,7 @@ function CopyField({ label, value }: { label: string; value: string | null }) {
           <p role="alert" className="text-sm text-[var(--danger)]">Không thể sao chép {label}. Bạn có thể sao chép thủ công bên dưới.</p>
           <label htmlFor={`${id}-manual`} className="mb-2 mt-3 block text-xs">Sao chép thủ công {label}</label>
           <textarea id={`${id}-manual`} ref={manual} value={value ?? ""} readOnly rows={5}
-            className="w-full min-w-0 rounded-lg border border-border bg-background p-3 text-sm"
+            className="w-full min-w-0 rounded-lg border border-border bg-background p-3 text-base md:text-sm"
             aria-describedby={`${id}-help`} onFocus={(event) => event.currentTarget.select()} />
           <div id={`${id}-help`} className="my-3 text-xs text-muted-foreground">Chọn nội dung rồi nhấn Ctrl+C hoặc dùng lệnh Sao chép của thiết bị.</div>
           <Button type="button" size="sm" variant="secondary" onClick={() => { manual.current?.focus(); manual.current?.select(); }}>Chọn nội dung {label}</Button>
@@ -218,7 +218,7 @@ export function ContentKit({ variants, contentStatus, contentReason, campaignId,
           )}
           <div className="mb-5 max-w-sm">
             <label htmlFor={selectId} className="mb-2 block text-sm">Biến thể</label>
-            <select id={selectId} className="w-full" value={selected.id} onChange={(event) => setVariantId(event.target.value)}>
+            <select id={selectId} className="w-full text-base md:text-sm" value={selected.id} onChange={(event) => setVariantId(event.target.value)}>
               {available.map((variant, index) => <option key={variant.id} value={variant.id}>Biến thể {index + 1}</option>)}
             </select>
           </div>

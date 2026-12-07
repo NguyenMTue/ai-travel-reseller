@@ -21,7 +21,7 @@ const sampleContents: MerchantContentItem[] = [
     cta: "Nhấp link nhận mã ưu đãi vé Bà Nà Hills",
     video_url: "/campaign-videos/banahills-remediated.mp4",
     status: "pending_approval",
-    created_at: new Date().toISOString(),
+    created_at: "2026-11-15T09:00:00+07:00",
   },
   {
     id: "22222222-2222-4222-8222-222222222222",
@@ -36,7 +36,7 @@ const sampleContents: MerchantContentItem[] = [
     cta: "Xem hướng dẫn đặt vé cáp treo sớm",
     video_url: null,
     status: "pending_approval",
-    created_at: new Date(Date.now() - 3600000).toISOString(),
+    created_at: "2026-11-15T08:00:00+07:00",
   },
   {
     id: "33333333-3333-4333-8333-333333333333",
@@ -51,7 +51,7 @@ const sampleContents: MerchantContentItem[] = [
     cta: "Đặt chỗ tour ẩm thực Hội An",
     video_url: null,
     status: "approved",
-    created_at: new Date(Date.now() - 86400000).toISOString(),
+    created_at: "2026-11-14T09:00:00+07:00",
   },
 ];
 

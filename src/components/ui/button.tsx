@@ -3,7 +3,7 @@ import { Slot } from "@radix-ui/react-slot";
 import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "@/src/lib/utils";
 // Local shadcn-style primitive; registry CLI unavailable in build environment.
-const buttonVariants = cva("button", {
+const buttonVariants = cva("button min-h-[36px]", {
   variants: {
     variant: {
       default: "button-primary",

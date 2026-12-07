@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { ResellerShell } from "@/src/components/reseller/shell";
 import { ResellerLibraryView, type ResellerMediaItem } from "@/src/components/reseller/library-view";
+import { isPreviewRoutesEnabled } from "@/src/lib/preview-mode";
 
 export const metadata = {
   title: "Xem trước Thư viện Media & Video | Cộng tác viên",
@@ -27,7 +28,7 @@ const previewMediaItems: ResellerMediaItem[] = [
     cta: "👉 Nhấp link [LINK_MUA_VE] để nhận mã ưu đãi vé cáp treo chính hãng!",
     videoUrl: "/campaign-videos/banahills-remediated.mp4",
     status: "approved",
-    createdAt: new Date().toISOString(),
+    createdAt: "2026-11-15T09:00:00+07:00",
   },
   {
     id: "preview-lib-002",
@@ -46,12 +47,12 @@ const previewMediaItems: ResellerMediaItem[] = [
     cta: "🎟️ Đặt chỗ tour ẩm thực Hội An tại [LINK_MUA_VE]",
     videoUrl: "/campaign-videos/banahills-remediated.mp4",
     status: "approved",
-    createdAt: new Date(Date.now() - 3600000).toISOString(),
+    createdAt: "2026-11-15T08:00:00+07:00",
   },
 ];
 
 export default async function PreviewResellerLibraryPage() {
-  if (process.env.NODE_ENV !== "development") redirect("/login?next=/reseller/library");
+  if (!isPreviewRoutesEnabled()) redirect("/login?next=/reseller/library");
 
   return (
     <ResellerShell preview>

@@ -13,6 +13,7 @@ import {
   RefreshCw,
 } from "lucide-react";
 import { Button } from "@/src/components/ui/button";
+import { formatDateTimeVN } from "@/src/lib/format-vn";
 import type {
   AdminFlaggedOrder,
   AdminBotClick,
@@ -272,7 +273,7 @@ export function AdminFraudManagement({
                         </div>
                       </td>
                       <td className="py-3.5 px-4 text-xs text-muted-foreground">
-                        {new Date(item.createdAt).toLocaleString("vi-VN")}
+                        {formatDateTimeVN(item.createdAt)}
                       </td>
                       <td className="py-3.5 px-4 text-right">
                         <span className="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-semibold bg-purple-50 text-purple-700 border border-purple-200">
@@ -330,7 +331,7 @@ export function AdminFraudManagement({
                 onChange={(e) => setDismissReason(e.target.value)}
                 placeholder="Nhập lý do xác minh hợp lệ để giải phóng hoa hồng..."
                 rows={3}
-                className="w-full text-xs p-2.5 rounded-lg border border-border bg-background focus:outline-hidden focus:ring-2 focus:ring-primary/20 text-foreground"
+                className="w-full text-base md:text-sm p-2.5 rounded-lg border border-border bg-background focus:outline-hidden focus:ring-2 focus:ring-primary/20 text-foreground"
               />
             </div>
 

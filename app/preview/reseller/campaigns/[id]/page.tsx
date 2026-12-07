@@ -4,39 +4,20 @@ import { CampaignDetailView } from "@/src/components/reseller/campaign-detail";
 import type { DataFailureKind } from "@/src/lib/reseller/data-failure";
 import { TrackingPreview, TrackingScopePreview } from "./tracking-preview";
 import { trackingScenarios } from "@/tests/fixtures/reseller-tracking";
+import { isPreviewRoutesEnabled } from "@/src/lib/preview-mode";
+import { resolvePreviewCampaignFixture } from "@/src/lib/reseller/preview-campaign-fixture";
 
 export const metadata = { title: "Fixture Content Kit", robots: { index: false, follow: false } };
 export const viewport = { viewportFit: "cover" };
 export default async function ContentKitPreviewPage({ params, searchParams }: {
   params: Promise<{ id: string }>; searchParams: Promise<{ state?: string; tracking?: string; poster?: string }>;
 }) {
-  if (process.env.NODE_ENV !== "development") notFound();
+  if (!isPreviewRoutesEnabled()) notFound();
   const { fixtureCampaignDetail, fixtureContentVariants, approvedFixtureVariants } = await import("@/tests/fixtures/reseller-content-kit");
   const { campaignFixtures } = await import("@/tests/fixtures/reseller-campaigns");
-  const { parseCampaignDetail } = await import("@/src/lib/reseller/content-kit");
   const { id } = await params;
-  const feedMatch = campaignFixtures.find((c) => c.id === id);
-  if (!feedMatch && id !== fixtureCampaignDetail.id) notFound();
-  const baseCampaign = feedMatch
-    ? parseCampaignDetail({
-        id: feedMatch.id,
-        product_id: feedMatch.productId ?? fixtureCampaignDetail.product_id,
-        name: feedMatch.name,
-        target_location: feedMatch.location ?? "Việt Nam",
-        target_audience: "Dữ liệu kiểm thử",
-        commission_rate: feedMatch.commissionRate ?? 10,
-        start_date: null,
-        end_date: null,
-        products: feedMatch.productId
-          ? {
-              id: feedMatch.productId,
-              name: `Sản phẩm fixture ${feedMatch.name}`,
-              category: feedMatch.category ?? "Trải nghiệm",
-              description: `Mô tả kiểm thử cô lập cho ${feedMatch.name}. Không dùng như thông tin sản phẩm thật.`,
-            }
-          : null,
-      })
-    : fixtureCampaignDetail;
+  const baseCampaign = resolvePreviewCampaignFixture(id, campaignFixtures, fixtureCampaignDetail);
+  if (!baseCampaign) notFound();
   const { state, tracking, poster } = await searchParams;
   const posterDetails = {
     campaignName: poster === "long" ? "Khám phá miền Trung — hành trình trải nghiệm văn hóa, ẩm thực và thiên nhiên Việt Nam ".repeat(8) : baseCampaign.name,

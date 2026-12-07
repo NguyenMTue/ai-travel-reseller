@@ -180,7 +180,7 @@ export function AdminPartnersManagement({
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Tìm tên, email, SĐT đối tác..."
-            className="pl-9 h-9 bg-muted/30 border-border text-xs text-foreground placeholder:text-muted-foreground"
+            className="pl-9 h-9 bg-muted/30 border-border text-base md:text-sm text-foreground placeholder:text-muted-foreground"
           />
         </div>
       </div>
@@ -331,7 +331,7 @@ export function AdminPartnersManagement({
                 onChange={(e) => setSuspendReason(e.target.value)}
                 placeholder="Nhập lý do tạm đình chỉ hoạt động..."
                 rows={3}
-                className="w-full text-xs p-2.5 rounded-lg border border-border bg-background focus:outline-hidden focus:ring-2 focus:ring-rose-500/20 text-foreground"
+                className="w-full text-base md:text-sm p-2.5 rounded-lg border border-border bg-background focus:outline-hidden focus:ring-2 focus:ring-rose-500/20 text-foreground"
               />
             </div>
 

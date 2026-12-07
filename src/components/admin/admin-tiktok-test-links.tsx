@@ -11,6 +11,7 @@ import {
   Video,
 } from "lucide-react";
 import type { AdminTikTokTestLink } from "@/src/lib/tiktok/admin-test-links";
+import { formatDateTimeVN } from "@/src/lib/format-vn";
 
 interface CampaignOption {
   id: string;
@@ -20,9 +21,11 @@ interface CampaignOption {
 export function AdminTikTokTestLinksManager({
   initialLinks,
   campaigns,
+  preview = false,
 }: {
   initialLinks: AdminTikTokTestLink[];
   campaigns: CampaignOption[];
+  preview?: boolean;
 }) {
   const [links, setLinks] = useState<AdminTikTokTestLink[]>(initialLinks);
   const [tiktokUrl, setTiktokUrl] = useState("");
@@ -42,6 +45,30 @@ export function AdminTikTokTestLinksManager({
 
     if (!tiktokUrl.trim()) {
       setError("Vui lòng nhập đường dẫn video TikTok.");
+      return;
+    }
+
+    if (preview) {
+      const trimmedUrl = tiktokUrl.trim();
+      const matchedCampaign = campaigns.find((c) => c.id === campaignId);
+      const videoIdMatch = trimmedUrl.match(/\/video\/(\d+)/i);
+      const localItem: AdminTikTokTestLink = {
+        id: `preview-tt-${Date.now()}`,
+        tiktokUrl: trimmedUrl,
+        normalizedUrl: trimmedUrl.split(/[?#]/)[0].toLowerCase().replace(/\/+$/, ""),
+        videoId: videoIdMatch?.[1] || "7440000000000000000",
+        label: label.trim() || "Video TikTok Test (Preview)",
+        note: note.trim() || null,
+        campaignId: campaignId || null,
+        campaignName: matchedCampaign?.name || null,
+        addedByName: "Super Admin (Demo)",
+        createdAt: new Date().toISOString(),
+      };
+      setLinks((prev) => [localItem, ...prev]);
+      setTiktokUrl("");
+      setLabel("");
+      setNote("");
+      setSuccess("Đã thêm link TikTok test mô phỏng (Preview Mode).");
       return;
     }
 
@@ -78,6 +105,11 @@ export function AdminTikTokTestLinksManager({
   async function handleDelete(id: string) {
     setError(null);
     setSuccess(null);
+    if (preview) {
+      setLinks((prev) => prev.filter((item) => item.id !== id));
+      setSuccess("Đã xóa link TikTok test khỏi danh sách mô phỏng.");
+      return;
+    }
     setDeletingId(id);
     try {
       const res = await fetch(
@@ -148,7 +180,7 @@ export function AdminTikTokTestLinksManager({
               value={tiktokUrl}
               onChange={(e) => setTiktokUrl(e.target.value)}
               placeholder="https://www.tiktok.com/@username/video/... hoặc https://vt.tiktok.com/..."
-              className="w-full rounded-xl border border-border bg-background px-3.5 py-2.5 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/30"
+              className="w-full rounded-xl border border-border bg-background px-3.5 py-2.5 text-base md:text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/30"
             />
           </div>
 
@@ -166,7 +198,7 @@ export function AdminTikTokTestLinksManager({
               onChange={(e) => setLabel(e.target.value)}
               placeholder="VD: Video test Ngũ Hành Sơn"
               maxLength={120}
-              className="w-full rounded-xl border border-border bg-background px-3.5 py-2.5 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/30"
+              className="w-full rounded-xl border border-border bg-background px-3.5 py-2.5 text-base md:text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/30"
             />
           </div>
 
@@ -181,7 +213,7 @@ export function AdminTikTokTestLinksManager({
               id="admin-tiktok-campaign"
               value={campaignId}
               onChange={(e) => setCampaignId(e.target.value)}
-              className="w-full rounded-xl border border-border bg-background px-3.5 py-2.5 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/30"
+              className="w-full rounded-xl border border-border bg-background px-3.5 py-2.5 text-base md:text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/30"
             >
               <option value="">Tất cả chiến dịch (Toàn hệ thống)</option>
               {campaigns.map((c) => (
@@ -206,7 +238,7 @@ export function AdminTikTokTestLinksManager({
               onChange={(e) => setNote(e.target.value)}
               placeholder="VD: Link dùng kiểm thử luồng đối soát & tính điểm cho QA/Reseller"
               maxLength={240}
-              className="w-full rounded-xl border border-border bg-background px-3.5 py-2.5 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/30"
+              className="w-full rounded-xl border border-border bg-background px-3.5 py-2.5 text-base md:text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/30"
             />
           </div>
         </div>
@@ -283,7 +315,7 @@ export function AdminTikTokTestLinksManager({
 
                   <p className="text-[11px] text-muted-foreground">
                     Thêm bởi {item.addedByName || "Super Admin"} •{" "}
-                    {new Date(item.createdAt).toLocaleString("vi-VN")}
+                    {formatDateTimeVN(item.createdAt)}
                   </p>
                 </div>
 

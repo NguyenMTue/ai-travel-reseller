@@ -145,7 +145,7 @@ export function ResellerLibraryView({
             id="library-location-filter"
             value={selectedLocation}
             onChange={(e) => setSelectedLocation(e.target.value)}
-            className="rounded-lg border border-border bg-background px-3 py-2 text-xs font-medium focus:outline-none focus:ring-2 focus:ring-primary"
+            className="min-h-[40px] rounded-lg border border-border bg-background px-3 py-2 text-base md:text-sm font-medium focus:outline-none focus:ring-2 focus:ring-primary"
           >
             <option value="all">Tất cả điểm đến ({normalizedItems.length})</option>
             {locations

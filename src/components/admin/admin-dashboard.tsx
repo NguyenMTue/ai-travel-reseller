@@ -19,6 +19,7 @@ import {
   Check,
 } from "lucide-react";
 import { Button } from "@/src/components/ui/button";
+import { formatTimeVN } from "@/src/lib/format-vn";
 import type {
   AdminSystemOverview,
   AdminPayoutItem,
@@ -137,7 +138,9 @@ export function AdminDashboard({
             <span>Chỉ Số Tài Chính & Doanh Thu Toàn Sàn</span>
           </h2>
           <span className="text-xs text-muted-foreground">
-            Cập nhật: {new Date(overview.generated_at || Date.now()).toLocaleTimeString("vi-VN")}
+            {overview.generated_at
+              ? `Cập nhật: ${formatTimeVN(overview.generated_at, { includeSeconds: true })}`
+              : "Đang đồng bộ..."}
           </span>
         </div>
 

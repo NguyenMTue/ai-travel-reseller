@@ -287,7 +287,7 @@ export function AuthForm({
           <>
             <fieldset
               className="role-options"
-              style={{ gridTemplateColumns: "repeat(2, 1fr)" }}
+              style={{ gridTemplateColumns: "repeat(2, minmax(0, 1fr))" }}
             >
               <legend>Bạn muốn tham gia với vai trò nào?</legend>
               <label
@@ -441,7 +441,7 @@ export function AuthForm({
             type="button"
             onClick={() => handleOAuthClick("google")}
             disabled={isAnyBusy}
-            className="button button-outline auth-google-btn w-full"
+            className="button button-outline auth-google-btn min-h-[44px] w-full"
           >
             {oauthPendingProvider === "google" ? (
               <>
@@ -464,7 +464,7 @@ export function AuthForm({
               disabled={true}
               aria-disabled="true"
               title="Tính năng đăng nhập/đăng ký bằng Facebook hiện đang tạm khóa"
-              className="button button-outline auth-social-secondary-btn"
+              className="button button-outline auth-social-secondary-btn min-h-[44px]"
             >
               <FacebookIcon />
               <span>Facebook</span>
@@ -478,7 +478,7 @@ export function AuthForm({
               disabled={true}
               aria-disabled="true"
               title="Tính năng đăng nhập/đăng ký bằng TikTok hiện đang tạm khóa"
-              className="button button-outline auth-social-secondary-btn"
+              className="button button-outline auth-social-secondary-btn min-h-[44px]"
             >
               <TikTokIcon />
               <span>TikTok</span>
@@ -499,7 +499,7 @@ export function AuthForm({
         <div className="auth-quick-demo-box">
           <button
             type="button"
-            className="auth-quick-demo-toggle"
+            className="auth-quick-demo-toggle min-h-[44px]"
             onClick={() => setShowQuickFallback((prev) => !prev)}
             aria-expanded={showQuickFallback}
           >

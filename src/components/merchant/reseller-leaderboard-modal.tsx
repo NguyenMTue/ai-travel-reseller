@@ -303,11 +303,11 @@ export function ResellerLeaderboardModal({
                 onChange={(e) => setCustomBudgetInput(e.target.value)}
                 placeholder="Nhập % (VD: 12)"
                 aria-label="Nhập mức ngân sách hoa hồng tối đa"
-                className="w-28 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs text-slate-800 focus:border-emerald-600 focus:outline-none"
+                className="w-28 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-base md:text-sm text-slate-800 focus:border-emerald-600 focus:outline-none"
               />
               <button
                 type="submit"
-                className="rounded-lg bg-emerald-700 px-2.5 py-1 font-semibold text-white hover:bg-emerald-800 transition"
+                className="min-h-[36px] rounded-lg bg-emerald-700 px-2.5 py-1 font-semibold text-white hover:bg-emerald-800 transition"
               >
                 Lọc theo ngân sách
               </button>

@@ -4,6 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { FolderPlus, PauseCircle, PlayCircle, Search, SlidersHorizontal, Sparkles } from "lucide-react";
 import { Button } from "@/src/components/ui/button";
+import { formatDateVN } from "@/src/lib/format-vn";
 import styles from "./campaign-list.module.css";
 
 export interface MerchantCampaignListItem {
@@ -179,18 +180,7 @@ export function CampaignList({
   }
 
   function formatDate(d: string | null) {
-    if (!d) return "Không thời hạn";
-    try {
-      const date = new Date(d);
-      if (isNaN(date.getTime())) return d;
-      return date.toLocaleDateString("vi-VN", {
-        day: "2-digit",
-        month: "2-digit",
-        year: "numeric",
-      });
-    } catch {
-      return d;
-    }
+    return formatDateVN(d, "Không thời hạn");
   }
 
   function renderStatusBadge(status: string) {

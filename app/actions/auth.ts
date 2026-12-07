@@ -10,6 +10,7 @@ import {
   supabaseUrl,
   supabasePublicKey,
 } from "@/src/lib/supabase/config";
+import { isSupabaseAuthCookieName } from "@/src/lib/supabase/auth-cookies";
 import {
   loginSchema,
   signupSchema,
@@ -152,8 +153,8 @@ export async function ensureUserPortalProfile(
 
     let didProvision = false;
 
-    // Auto-provision row if the user has no profile row at all, or if an explicit role was selected during OAuth/Register
-    if (!hasAnyProfile || explicitRole) {
+    // Auto-provision row only when the user has no profile row at all (prevent cross-portal elevation)
+    if (!hasAnyProfile) {
       if (targetRole === "merchant" && !hasMerchant) {
         const { error: insertErr } = await dbClient
           .from("merchants")
@@ -619,8 +620,23 @@ export async function quickDemoRoleLogin(formData: FormData) {
 export async function logout() {
   if (!hasSupabaseConfig)
     return { error: "Chưa cấu hình dịch vụ xác thực. Vui lòng thử lại sau." };
-  const supabase = createClient(await cookies());
-  await supabase.auth.signOut();
+  const cookieStore = await cookies();
+  const supabase = createClient(cookieStore);
+  try {
+    await supabase.auth.signOut({ scope: "local" });
+  } catch {
+    // Ignore stale/dead refresh token errors during local sign-out.
+  }
+
+  for (const cookie of cookieStore.getAll()) {
+    if (isSupabaseAuthCookieName(cookie.name)) {
+      try {
+        cookieStore.delete(cookie.name);
+      } catch {
+        // Cookie store may already be finalized; ignore best-effort cleanup errors.
+      }
+    }
+  }
 
   revalidatePath("/", "layout");
   redirect("/login");

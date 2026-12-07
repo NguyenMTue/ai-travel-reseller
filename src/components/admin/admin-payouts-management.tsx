@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/src/components/ui/button";
 import { Input } from "@/src/components/ui/input";
+import { formatDateVN, formatTimeVN } from "@/src/lib/format-vn";
 import type { AdminPayoutItem } from "@/src/lib/admin/admin-service";
 
 function formatVND(amount: number): string {
@@ -245,7 +246,7 @@ export function AdminPayoutsManagement({
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Tìm đối tác, STK, ngân hàng..."
-            className="pl-9 h-9 bg-white border-border text-xs text-foreground placeholder:text-muted-foreground rounded-xl focus:border-primary"
+            className="pl-9 h-9 bg-white border-border text-base md:text-sm text-foreground placeholder:text-muted-foreground rounded-xl focus:border-primary"
           />
         </div>
       </div>
@@ -352,10 +353,10 @@ export function AdminPayoutsManagement({
                     {/* Created date */}
                     <td className="py-3.5 px-4 text-xs text-muted-foreground">
                       <div>
-                        {new Date(item.createdAt).toLocaleDateString("vi-VN")}
+                        {formatDateVN(item.createdAt)}
                       </div>
                       <div className="text-[10px] text-muted-foreground/80">
-                        {new Date(item.createdAt).toLocaleTimeString("vi-VN")}
+                        {formatTimeVN(item.createdAt, { includeSeconds: true })}
                       </div>
                     </td>
 
@@ -447,7 +448,7 @@ export function AdminPayoutsManagement({
                     value={transferRef}
                     onChange={(e) => setTransferRef(e.target.value)}
                     placeholder="VD: FT2611129988221"
-                    className="h-9 bg-white border-border text-xs text-foreground"
+                    className="h-9 bg-white border-border text-base md:text-sm text-foreground"
                   />
                 </div>
                 <div>
@@ -458,7 +459,7 @@ export function AdminPayoutsManagement({
                     value={adminNotes}
                     onChange={(e) => setAdminNotes(e.target.value)}
                     placeholder="Ghi chú đối soát nội bộ..."
-                    className="h-9 bg-white border-border text-xs text-foreground"
+                    className="h-9 bg-white border-border text-base md:text-sm text-foreground"
                   />
                 </div>
                 <div className="p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-xs text-emerald-800 flex items-start gap-2">
@@ -479,7 +480,7 @@ export function AdminPayoutsManagement({
                     onChange={(e) => setAdminNotes(e.target.value)}
                     rows={3}
                     placeholder="VD: Số tài khoản và tên chủ tài khoản không khớp nhau trên hệ thống ngân hàng..."
-                    className="w-full bg-white border border-border rounded-xl p-2.5 text-xs text-foreground placeholder:text-muted-foreground focus:outline-hidden focus:border-rose-500"
+                    className="w-full bg-white border border-border rounded-xl p-2.5 text-base md:text-sm text-foreground placeholder:text-muted-foreground focus:outline-hidden focus:border-rose-500"
                   />
                 </div>
                 <div className="p-3 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-800">

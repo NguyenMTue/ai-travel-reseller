@@ -20,6 +20,8 @@ services:
         value: "false"
       - key: ENABLE_DEMO_SIMULATOR
         value: "false"
+      - key: ENABLE_PREVIEW_ROUTES
+        value: "true"
       - key: MUSE2API_MODEL
         value: muse-video
       - key: MUSE2API_TIMEOUT_MS

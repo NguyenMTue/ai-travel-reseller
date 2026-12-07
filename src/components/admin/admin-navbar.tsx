@@ -125,7 +125,8 @@ export function AdminNavbar({
 
             <div className="flex items-center gap-1.5 shrink-0">
               <Link
-                href="/merchant"
+                href={preview ? "/preview/merchant" : "/merchant"}
+                prefetch={false}
                 target="_blank"
                 className="text-xs text-muted-foreground hover:text-foreground px-2.5 py-1.5 rounded-lg border border-border hover:bg-muted transition-colors hidden xl:inline-flex items-center gap-1 whitespace-nowrap shrink-0"
                 title="Mở Merchant Portal trong tab mới"
@@ -134,7 +135,8 @@ export function AdminNavbar({
                 <ExternalLink className="w-3 h-3 shrink-0" />
               </Link>
               <Link
-                href="/reseller"
+                href={preview ? "/preview/reseller" : "/reseller"}
+                prefetch={false}
                 target="_blank"
                 className="text-xs text-muted-foreground hover:text-foreground px-2.5 py-1.5 rounded-lg border border-border hover:bg-muted transition-colors hidden xl:inline-flex items-center gap-1 whitespace-nowrap shrink-0"
                 title="Mở Reseller Portal trong tab mới"
@@ -170,7 +172,7 @@ export function AdminNavbar({
               <Link
                 key={item.href}
                 href={item.href}
-                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs transition-all whitespace-nowrap border ${
+                className={`flex min-h-[36px] items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs transition-all whitespace-nowrap border ${
                   item.active
                     ? "bg-secondary text-primary font-semibold border-primary/20 shadow-xs"
                     : "text-muted-foreground hover:text-foreground border-transparent font-medium"
