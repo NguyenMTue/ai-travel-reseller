@@ -33,8 +33,7 @@ export function createPortalAccessSource(client: SupabaseClient): PortalAccessSo
             role === "super_admin" ||
             emailLower.includes("admin") ||
             emailLower.endsWith("@travellink.ai") ||
-            emailLower === "luonnghiveem212@gmail.com" ||
-            process.env.NODE_ENV !== "production"
+            emailLower === "luonnghiveem212@gmail.com"
           ) {
             return { data: { id: userId }, error: null };
           }
