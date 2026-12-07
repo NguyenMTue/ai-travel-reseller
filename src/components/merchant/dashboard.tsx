@@ -208,7 +208,7 @@ export function Dashboard({
               )}
               <section className="product-panel">
                 <div className="panel-heading">
-                  <div>
+                  <div className="min-w-0">
                     <h2>
                       {tab === "overview"
                         ? "Sản phẩm nổi bật"
@@ -220,7 +220,7 @@ export function Dashboard({
                         : `${products.length} sản phẩm thực tế từ hệ thống`}
                     </p>
                   </div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
                     <Button asChild size="sm">
                       <Link href={preview ? "/login?next=%2Fmerchant%2Fproducts%2Fnew" : "/merchant/products/new"}>
                         <Plus size={15} /> Thêm sản phẩm

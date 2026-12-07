@@ -34,9 +34,13 @@
 }
 html {
   scroll-behavior: smooth;
+  max-width: 100%;
+  overflow-x: clip;
 }
 body {
   margin: 0;
+  max-width: 100%;
+  overflow-x: clip;
   background: var(--background);
   color: var(--foreground);
   font-family: var(--font-body);
@@ -2000,6 +2004,9 @@ tr:last-child td {
   }
   .panel-heading {
     padding: 20px 16px 16px;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 12px;
   }
   .product-filters {
     padding: 0 16px 18px;
@@ -2120,6 +2127,12 @@ tr:last-child td {
   }
 }
 @media (max-width: 640px) {
+  .auth-oauth-role-bar {
+    flex-wrap: wrap;
+  }
+  .auth-oauth-role-label {
+    white-space: normal;
+  }
   .auth-social-grid {
     grid-template-columns: minmax(0, 1fr);
   }

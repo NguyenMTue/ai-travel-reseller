@@ -28,7 +28,12 @@ export const metadata: Metadata = {
   description:
     "Kết nối doanh nghiệp du lịch, cộng tác viên và khách hàng với sự hỗ trợ của AI.",
 };
-export const viewport: Viewport = { themeColor: "#204e4c", viewportFit: "cover" };
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  themeColor: "#204e4c",
+  viewportFit: "cover",
+};
 export default function RootLayout({
   children,
 }: {

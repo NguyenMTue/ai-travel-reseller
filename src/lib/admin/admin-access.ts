@@ -3,6 +3,12 @@ import { cookies } from "next/headers";
 import { createClient } from "@/src/lib/supabase/server";
 import { loadPortalAccess, type PortalAccess } from "@/src/lib/portal-access";
 import { createPortalAccessSource } from "@/src/lib/portal-access-source";
+import {
+  DEFAULT_ADMIN_DISPLAY_NAME,
+  sanitizeAdminDisplayName,
+} from "./admin-display-name";
+
+export { sanitizeAdminDisplayName };
 
 export interface AdminUserDetail {
   id: string;
@@ -106,7 +112,12 @@ export const getAdminPortalAccess = cache(async (): Promise<AdminPortalAccessRes
           admin: {
             id: user.id,
             email: user.email || "admin@travellink.ai",
-            name: user.user_metadata?.full_name || (emailLower === "luonnghiveem212@gmail.com" ? "Thái Thanh Tú (Super Admin)" : "Super Admin"),
+            name: sanitizeAdminDisplayName(
+              user.user_metadata?.full_name,
+              emailLower === "luonnghiveem212@gmail.com"
+                ? "Thái Thanh Tú (Super Admin)"
+                : DEFAULT_ADMIN_DISPLAY_NAME,
+            ),
             role: "super_admin",
             status: "active",
           },
@@ -131,7 +142,7 @@ export const getAdminPortalAccess = cache(async (): Promise<AdminPortalAccessRes
       admin: {
         id: adminRecord.id,
         email: adminRecord.email,
-        name: adminRecord.name || "Quản trị viên",
+        name: sanitizeAdminDisplayName(adminRecord.name, "Quản trị viên"),
         role: adminRecord.role || "super_admin",
         status: adminRecord.status || "active",
       },

@@ -9,6 +9,7 @@ import {
   getContentStatusBadge,
 } from "@/src/lib/merchant/content-schema";
 import { getVideoSourceBadgeLabel, isMerchantUploadedVideo } from "@/src/lib/reseller/content-kit";
+import { formatDateTimeVN } from "@/src/lib/format-vn";
 import {
   VideoGenerateModal,
   type CampaignOption,
@@ -613,7 +614,7 @@ export function ContentApprovalList({
 
                   <div className={styles.cardActions}>
                     <div style={{ fontSize: "12px", color: "#64748b" }}>
-                      Tạo lúc: {new Date(item.created_at).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" })} · ID: <code>{item.id.slice(0, 8)}</code>
+                      Tạo lúc: {formatDateTimeVN(item.created_at)} · ID: <code>{item.id.slice(0, 8)}</code>
                     </div>
 
                     <div className={styles.actionBtnGroup}>
