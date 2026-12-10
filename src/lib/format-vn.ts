@@ -1,6 +1,8 @@
 export const VN_TIMEZONE = "Asia/Ho_Chi_Minh";
 
 const DATE_ONLY_RE = /^\d{4}-\d{2}-\d{2}$/;
+const NAIVE_ISO_TIMESTAMP_RE =
+  /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?$/;
 
 function parseValidDate(
   input: string | number | Date | null | undefined,
@@ -8,8 +10,16 @@ function parseValidDate(
   if (input === null || input === undefined) {
     return null;
   }
-  if (typeof input === "string" && input.trim().length === 0) {
-    return null;
+  if (typeof input === "string") {
+    const trimmed = input.trim();
+    if (!trimmed) {
+      return null;
+    }
+    const normalized = NAIVE_ISO_TIMESTAMP_RE.test(trimmed)
+      ? `${trimmed.replace(" ", "T")}Z`
+      : trimmed;
+    const date = new Date(normalized);
+    return Number.isNaN(date.getTime()) ? null : date;
   }
   const date = input instanceof Date ? input : new Date(input);
   return Number.isNaN(date.getTime()) ? null : date;

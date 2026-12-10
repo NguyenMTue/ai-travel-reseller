@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { PortalAccessSource } from "./portal-access";
+import { isRecognizedAdminIdentity, type PortalAccessSource } from "./portal-access.ts";
 
 export function createPortalAccessSource(client: SupabaseClient): PortalAccessSource {
   return {
@@ -27,14 +27,7 @@ export function createPortalAccessSource(client: SupabaseClient): PortalAccessSo
           const { data: userData } = await client.auth.getUser();
           const user = userData?.user;
           const role = user?.user_metadata?.role || user?.app_metadata?.role;
-          const emailLower = (user?.email || "").toLowerCase();
-          if (
-            role === "admin" ||
-            role === "super_admin" ||
-            emailLower.includes("admin") ||
-            emailLower.endsWith("@travellink.ai") ||
-            emailLower === "luonnghiveem212@gmail.com"
-          ) {
+          if (isRecognizedAdminIdentity(role, user?.email)) {
             return { data: { id: userId }, error: null };
           }
         } catch {

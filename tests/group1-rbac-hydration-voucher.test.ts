@@ -337,6 +337,8 @@ test("BUG-02: formatters pin Asia/Ho_Chi_Minh across UTC midnight boundaries", (
   assert.equal(formatTimeVN(utcBoundary), "01:30");
   assert.equal(formatTimeVN(utcBoundary, { includeSeconds: true }), "01:30:00");
   assert.equal(formatDateTimeVN(utcBoundary), "01:30:00 16/11/2026");
+  assert.equal(formatTimeVN("2026-12-10T06:24:55.123456", { includeSeconds: true }), "13:24:55");
+  assert.equal(formatDateTimeVN("2026-12-10 06:24:55"), "13:24:55 10/12/2026");
   assert.equal(formatIsoDateVN(new Date(utcBoundary)), "2026-11-16");
   assert.equal(localDate(new Date(utcBoundary)), "2026-11-16");
 

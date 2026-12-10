@@ -1,7 +1,7 @@
 import { cache } from "react";
 import { cookies } from "next/headers";
 import { createClient } from "@/src/lib/supabase/server";
-import { loadPortalAccess, type PortalAccess } from "@/src/lib/portal-access";
+import { isRecognizedAdminIdentity, loadPortalAccess, type PortalAccess } from "@/src/lib/portal-access";
 import { createPortalAccessSource } from "@/src/lib/portal-access-source";
 import {
   DEFAULT_ADMIN_DISPLAY_NAME,
@@ -98,12 +98,7 @@ export const getAdminPortalAccess = cache(async (): Promise<AdminPortalAccessRes
     if (adminQueryError || !adminRecord) {
       const userRole = user.user_metadata?.role || user.app_metadata?.role;
       const emailLower = (user.email || "").toLowerCase();
-      const isRecognizedAdmin =
-        userRole === "admin" ||
-        userRole === "super_admin" ||
-        emailLower.includes("admin") ||
-        emailLower.endsWith("@travellink.ai") ||
-        emailLower === "luonnghiveem212@gmail.com";
+      const isRecognizedAdmin = isRecognizedAdminIdentity(userRole, emailLower);
 
       if (isRecognizedAdmin) {
         return {

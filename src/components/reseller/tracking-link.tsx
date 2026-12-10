@@ -101,6 +101,11 @@ function TrackingLinkDialog({ input, request = requestLiveTrackingLink, preview 
         startedInsideBody.current = false;
         opener.current?.focus();
       }}
+      onPointerDown={(event) => {
+        if (event.target === event.currentTarget) {
+          startedInsideBody.current = false;
+        }
+      }}
       onClick={(event) => {
         const fromInside = startedInsideBody.current;
         startedInsideBody.current = false;
@@ -134,7 +139,10 @@ function TrackingLinkDialog({ input, request = requestLiveTrackingLink, preview 
         onPointerDown={() => {
           startedInsideBody.current = true;
         }}
-        onClick={(event) => event.stopPropagation()}
+        onClick={(event) => {
+          startedInsideBody.current = false;
+          event.stopPropagation();
+        }}
       >
         <div className={styles.header}>
           <h2 id="tracking-title" ref={heading} tabIndex={-1} className={styles.title}>Link tiếp thị & QR</h2>

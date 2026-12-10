@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { sanitizeAdminDisplayName } from "../src/lib/admin/admin-display-name.ts";
+import { isRecognizedAdminIdentity } from "../src/lib/portal-access.ts";
 
 const ROOT = process.cwd();
 
@@ -54,4 +55,13 @@ test("BUG-05: SQL migration scopes auth.users update to admins and AdminNavbar a
     adminAccessTs,
     /sanitizeAdminDisplayName\(\s*adminRecord\.name,\s*adminRecord\.email\?\.toLowerCase\(\)\s*===\s*"admin@travellink\.ai"/,
   );
+});
+
+test("Demo merchant/reseller @travellink.ai accounts are not treated as Super Admin", () => {
+  assert.equal(isRecognizedAdminIdentity("merchant", "demo.merchant.oauth@travellink.ai"), false);
+  assert.equal(isRecognizedAdminIdentity("reseller", "demo.reseller.oauth@travellink.ai"), false);
+  assert.equal(isRecognizedAdminIdentity(undefined, "demo.merchant.oauth@travellink.ai"), false);
+  assert.equal(isRecognizedAdminIdentity(undefined, "demo.reseller.oauth@travellink.ai"), false);
+  assert.equal(isRecognizedAdminIdentity("admin", "admin@travellink.ai"), true);
+  assert.equal(isRecognizedAdminIdentity(undefined, "luonnghiveem212@gmail.com"), true);
 });

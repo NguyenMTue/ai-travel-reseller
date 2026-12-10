@@ -45,6 +45,27 @@ export async function loadPortalAccess(source: PortalAccessSource, portal: Porta
   return verified.status === "allowed" ? membership(source, portal, verified.userId) : verified;
 }
 
+export function isRecognizedAdminIdentity(role: unknown, email: unknown): boolean {
+  const roleLower = typeof role === "string" ? role.trim().toLowerCase() : "";
+  if (roleLower === "admin" || roleLower === "super_admin") {
+    return true;
+  }
+  const emailLower = typeof email === "string" ? email.trim().toLowerCase() : "";
+  if (
+    roleLower === "merchant" ||
+    roleLower === "reseller" ||
+    emailLower.startsWith("demo.merchant.") ||
+    emailLower.startsWith("demo.reseller.")
+  ) {
+    return false;
+  }
+  return (
+    emailLower === "luonnghiveem212@gmail.com" ||
+    emailLower.includes("admin") ||
+    emailLower.endsWith("@travellink.ai")
+  );
+}
+
 export type LoginDestination = { status: "redirect"; path: string } | { status: "error"; error: string };
 export async function resolveLoginDestination(source: PortalAccessSource, requestedNext: unknown): Promise<LoginDestination> {
   const verified = await verifiedIdentity(source);
@@ -60,12 +81,7 @@ export async function resolveLoginDestination(source: PortalAccessSource, reques
   const userRole = (rawUser.user_metadata?.role || rawUser.app_metadata?.role || "").toLowerCase();
   const emailLower = (rawUser.email || "").toLowerCase();
 
-  const isSuperAdmin =
-    userRole === "admin" ||
-    userRole === "super_admin" ||
-    emailLower === "luonnghiveem212@gmail.com" ||
-    emailLower.includes("admin") ||
-    emailLower.endsWith("@travellink.ai");
+  const isSuperAdmin = isRecognizedAdminIdentity(userRole, emailLower);
 
   const [admin, merchant, reseller] = await Promise.all([
     membership(source, "admin", verified.userId),

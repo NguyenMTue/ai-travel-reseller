@@ -16,7 +16,7 @@ import {
   signupSchema,
   parseSafeNextPath,
 } from "@/src/lib/auth-validation";
-import { resolveLoginDestination, type Portal } from "@/src/lib/portal-access";
+import { isRecognizedAdminIdentity, resolveLoginDestination, type Portal } from "@/src/lib/portal-access";
 import { createPortalAccessSource } from "@/src/lib/portal-access-source";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
@@ -48,12 +48,7 @@ function normalizePortalRole(
   if (safeNext?.startsWith("/merchant")) return "merchant";
   if (safeNext?.startsWith("/reseller")) return "reseller";
 
-  const emailLower = (email || "").trim().toLowerCase();
-  if (
-    emailLower === "luonnghiveem212@gmail.com" ||
-    emailLower.includes("admin") ||
-    emailLower.endsWith("@travellink.ai")
-  ) {
+  if (isRecognizedAdminIdentity(rawRole, email)) {
     return "admin";
   }
 
