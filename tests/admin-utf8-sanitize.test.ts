@@ -1,6 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { sanitizeAdminDisplayName } from "../src/lib/admin/admin-display-name.ts";
+
+const ROOT = process.cwd();
 
 test("BUG-05: sanitizeAdminDisplayName rejects corrupted UTF-8 strings and preserves clean Vietnamese names", () => {
   assert.equal(
@@ -22,5 +26,32 @@ test("BUG-05: sanitizeAdminDisplayName rejects corrupted UTF-8 strings and prese
   assert.equal(
     sanitizeAdminDisplayName("  Thái Thanh Tú (Super Admin)  "),
     "Thái Thanh Tú (Super Admin)",
+  );
+});
+
+test("BUG-05: SQL migration scopes auth.users update to admins and AdminNavbar avoids early truncation", () => {
+  const migrationSql = readFileSync(
+    resolve(ROOT, "supabase/migrations/20261207101500_fix_admin_utf8_display_name.sql"),
+    "utf8",
+  );
+  assert.match(migrationSql, /UPDATE\s+auth\.users[\s\S]*id\s+IN\s*\(\s*SELECT\s+id\s+FROM\s+public\.admins\s*\)/i);
+
+  const navbarTsx = readFileSync(
+    resolve(ROOT, "src/components/admin/admin-navbar.tsx"),
+    "utf8",
+  );
+  assert.match(navbarTsx, /max-w-\[260px\]/);
+
+  const adminAccessTs = readFileSync(
+    resolve(ROOT, "src/lib/admin/admin-access.ts"),
+    "utf8",
+  );
+  assert.doesNotMatch(
+    adminAccessTs,
+    /const\s+isRecognizedAdmin\s*=[^;]*process\.env\.NODE_ENV\s*!==\s*"production"/,
+  );
+  assert.match(
+    adminAccessTs,
+    /sanitizeAdminDisplayName\(\s*adminRecord\.name,\s*adminRecord\.email\?\.toLowerCase\(\)\s*===\s*"admin@travellink\.ai"/,
   );
 });

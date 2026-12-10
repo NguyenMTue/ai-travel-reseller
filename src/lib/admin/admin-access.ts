@@ -103,8 +103,7 @@ export const getAdminPortalAccess = cache(async (): Promise<AdminPortalAccessRes
         userRole === "super_admin" ||
         emailLower.includes("admin") ||
         emailLower.endsWith("@travellink.ai") ||
-        emailLower === "luonnghiveem212@gmail.com" ||
-        process.env.NODE_ENV !== "production";
+        emailLower === "luonnghiveem212@gmail.com";
 
       if (isRecognizedAdmin) {
         return {
@@ -142,7 +141,12 @@ export const getAdminPortalAccess = cache(async (): Promise<AdminPortalAccessRes
       admin: {
         id: adminRecord.id,
         email: adminRecord.email,
-        name: sanitizeAdminDisplayName(adminRecord.name, "Quản trị viên"),
+        name: sanitizeAdminDisplayName(
+          adminRecord.name,
+          adminRecord.email?.toLowerCase() === "admin@travellink.ai"
+            ? DEFAULT_ADMIN_DISPLAY_NAME
+            : "Quản trị viên",
+        ),
         role: adminRecord.role || "super_admin",
         status: adminRecord.status || "active",
       },

@@ -17,5 +17,10 @@ SET raw_user_meta_data = jsonb_set(
   true
 )
 WHERE lower(email) = 'admin@travellink.ai'
-   OR raw_user_meta_data->>'full_name' LIKE '%?%'
-   OR raw_user_meta_data->>'full_name' LIKE '%' || chr(65533) || '%';
+   OR (
+     id IN (SELECT id FROM public.admins)
+     AND (
+       raw_user_meta_data->>'full_name' LIKE '%?%'
+       OR raw_user_meta_data->>'full_name' LIKE '%' || chr(65533) || '%'
+     )
+   );

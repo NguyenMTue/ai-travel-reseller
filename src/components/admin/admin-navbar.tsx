@@ -113,7 +113,7 @@ export function AdminNavbar({
           <div className="flex items-center gap-2.5 shrink-0">
             <div className="hidden md:flex flex-col text-right font-sans min-w-0">
               <span
-                className="font-sans text-xs font-semibold text-foreground leading-tight whitespace-nowrap truncate max-w-[170px]"
+                className="font-sans text-xs font-semibold text-foreground leading-tight whitespace-nowrap truncate max-w-[260px]"
                 title={adminName}
               >
                 {adminName}
