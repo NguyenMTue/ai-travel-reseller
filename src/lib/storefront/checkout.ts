@@ -7,6 +7,15 @@ export type CheckoutQuote = {
 };
 export type IssuedTicket = { orderId: string; code: string; qrPayload: string };
 
+export type EmailDeliveryStatus = {
+  attempted: boolean;
+  sent: boolean;
+  provider?: string;
+  recipient?: string | null;
+  skippedReason?: string;
+  message?: string;
+};
+
 /** UI port for a future verified BE adapter, NOT the wire contract of /orders/confirm.
  * Current /orders/confirm writes attribution from a browser claim and cannot prove
  * payment. No production adapter calls it or interprets its success/commission.
@@ -48,6 +57,7 @@ export const demoCheckoutGateway: CheckoutGateway = {
   check: async (quote: CheckoutQuote, options?: { signal?: AbortSignal; draft?: BookingDraft }) => {
     const draft = options?.draft;
     let commission: Record<string, unknown> | undefined;
+    let emailDelivery: EmailDeliveryStatus | undefined;
     const randomTicketNum = Math.floor(100000 + Math.random() * 900000);
     const code = `ET-${randomTicketNum}`;
 
@@ -62,6 +72,9 @@ export const demoCheckoutGateway: CheckoutGateway = {
           customerName: draft?.customerName || "Khách Đặt Tour Demo",
           customerPhone: draft?.customerPhone || "0905188899",
           customerEmail: draft?.customerEmail,
+          travelDate: draft?.travelDate,
+          adultCount: draft?.adultCount,
+          childCount: draft?.childCount,
           packageName: draft?.packageName,
           voucherCode: draft?.voucherCode,
           ticketCode: code,
@@ -75,6 +88,9 @@ export const demoCheckoutGateway: CheckoutGateway = {
         const data = await response.json();
         if (data?.commission) {
           commission = data.commission;
+        }
+        if (data?.emailDelivery && typeof data.emailDelivery === "object") {
+          emailDelivery = data.emailDelivery as EmailDeliveryStatus;
         }
       }
     } catch {
@@ -102,6 +118,7 @@ export const demoCheckoutGateway: CheckoutGateway = {
       transactionId: `TX-DEMO-${quote.orderId}`,
       paidAt: new Date().toISOString(),
       commission,
+      emailDelivery,
       ticket: {
         orderId: quote.orderId,
         code,

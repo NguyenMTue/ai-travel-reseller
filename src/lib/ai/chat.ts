@@ -12,9 +12,12 @@ import {
   type AttributionContext,
 } from "@/src/lib/ai/checkout-url";
 import { createAdminClient } from "@/src/lib/supabase/admin";
+import { resolveStorefrontData } from "@/src/lib/storefront/data";
+import { buildStorefrontChatKnowledge } from "./storefront-chat-knowledge";
 import type { VerifiedSalesKnowledgeBase } from "./guardrails/sales-guardrails.ts";
 
 export type { AttributionContext } from "@/src/lib/ai/checkout-url";
+export { buildStorefrontChatKnowledge } from "./storefront-chat-knowledge";
 
 type AnswerProductChatInput = {
   message: string;
@@ -236,5 +239,76 @@ export async function answerProductChat({
     reply: result.reply,
     intent_detected: result.intentDetected,
     suggested_checkout_url: checkoutUrlWithVoucher,
+  };
+}
+
+export type StorefrontChatContextInput = {
+  merchantSlug: string;
+  productSlug: string;
+  selectedPackageId?: string | null;
+  refCode?: string | null;
+  campaignId?: string | null;
+  productId?: string | null;
+  travelDate?: string | null;
+  adultCount?: number | null;
+  childCount?: number | null;
+};
+
+const STOREFRONT_UUID_PATTERN =
+  /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
+
+export async function answerStorefrontTicketChat(input: {
+  message: string;
+  conversationHistory: SalesConversationMessage[];
+  storefront: StorefrontChatContextInput;
+}): Promise<ProductChatAnswer & { ready_to_book: boolean }> {
+  const data = await resolveStorefrontData({
+    tenant: input.storefront.merchantSlug,
+    slug: input.storefront.productSlug,
+    searchParams: {
+      ref: input.storefront.refCode || undefined,
+      campaign: input.storefront.campaignId || undefined,
+    },
+  });
+
+  const ragProductId = STOREFRONT_UUID_PATTERN.test(data.product.id)
+    ? data.product.id
+    : input.storefront.productId &&
+        STOREFRONT_UUID_PATTERN.test(input.storefront.productId)
+      ? input.storefront.productId
+      : undefined;
+
+  let ragChunks: Awaited<ReturnType<typeof retrieveProductContext>> = [];
+  if (ragProductId) {
+    try {
+      ragChunks = await retrieveProductContext(input.message, {
+        productId: ragProductId,
+      });
+    } catch (err) {
+      console.warn("[AI_STOREFRONT_CHAT] RAG retrieval fallback:", err);
+    }
+  }
+
+  const { kb, context } = buildStorefrontChatKnowledge(data, {
+    selectedPackageId: input.storefront.selectedPackageId,
+    travelDate: input.storefront.travelDate,
+    adultCount: input.storefront.adultCount,
+    childCount: input.storefront.childCount,
+    ragChunks,
+  });
+
+  const result = await generateSalesReply({
+    question: input.message,
+    history: input.conversationHistory,
+    context,
+    checkoutAvailable: false,
+    knowledgeBase: kb,
+  });
+
+  return {
+    reply: result.reply,
+    intent_detected: result.intentDetected,
+    suggested_checkout_url: null,
+    ready_to_book: result.intentDetected === "INTENT_PURCHASE_READY",
   };
 }

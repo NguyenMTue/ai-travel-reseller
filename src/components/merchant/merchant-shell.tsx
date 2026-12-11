@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ArrowUpRight, Compass, Film, LayoutDashboard, LogOut, Menu, MessageSquare, Package, SlidersHorizontal, Sparkles, X } from "lucide-react";
+import { ArrowUpRight, Compass, Film, LayoutDashboard, LogOut, Menu, Package, SlidersHorizontal, Sparkles, X } from "lucide-react";
 import { Brand } from "@/src/components/brand";
 import { Button } from "@/src/components/ui/button";
 import { logout } from "@/app/actions/auth";
@@ -72,7 +72,6 @@ export function MerchantShell({ children, preview = false, productCount }: { chi
             </Link>
           );
         })}
-        <Link href="/chat" onClick={close}><MessageSquare size={19} aria-hidden="true" />Trợ lý AI<ArrowUpRight size={15} aria-hidden="true" /></Link>
       </nav>
       <div className="sidebar-bottom">
         <div className="help-card"><Compass /><h3>Mỗi kết nối,<br />một cơ hội mới.</h3><p>Khám phá cách TravelLink đồng hành cùng bạn.</p></div>

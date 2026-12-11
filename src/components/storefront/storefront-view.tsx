@@ -12,6 +12,7 @@ import { StorefrontTourContent } from "./storefront-tour-content";
 import { StorefrontReviews } from "./storefront-reviews";
 import { StorefrontStickyCta } from "./storefront-sticky-cta";
 import { StorefrontCheckoutModal } from "./storefront-checkout-modal";
+import { StorefrontChatBubble } from "./storefront-chat-bubble";
 import { ShieldCheck, PhoneCall, Mail, MapPin } from "lucide-react";
 
 type StorefrontViewProps = {
@@ -21,6 +22,7 @@ type StorefrontViewProps = {
 
 export function StorefrontView({ data, checkoutGateway }: StorefrontViewProps) {
   const [isBookingOpen, setIsBookingOpen] = useState(false);
+  const [isChatOpen, setIsChatOpen] = useState(false);
   const [selectedPackage, setSelectedPackage] = useState<StorefrontPackage | undefined>(
     data.product.packages[0],
   );
@@ -174,8 +176,23 @@ export function StorefrontView({ data, checkoutGateway }: StorefrontViewProps) {
         initialPackage={selectedPackage}
         onPackageChange={setSelectedPackage}
         gateway={checkoutGateway}
+        onOpenChat={() => setIsChatOpen(true)}
       />
       </div>
+
+      {/* 6. Trợ lý AI tư vấn vé cố định góc phải */}
+      <StorefrontChatBubble
+        data={data}
+        selectedPackage={selectedPackage}
+        price={price}
+        isBookingOpen={isBookingOpen}
+        isOpen={isChatOpen}
+        onToggle={setIsChatOpen}
+        onOpenBooking={() => {
+          setIsChatOpen(false);
+          handleOpenBooking();
+        }}
+      />
     </div>
   );
 }

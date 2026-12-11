@@ -94,8 +94,7 @@ export async function proxy(request: NextRequest) {
       !pathname.startsWith("/merchant") &&
       !pathname.startsWith("/reseller") &&
       !pathname.startsWith("/admin") &&
-      !pathname.startsWith("/preview") &&
-      !pathname.startsWith("/chat")
+      !pathname.startsWith("/preview")
     ) {
       let targetSlug = "default";
       if (pathname !== "/" && pathname !== "") {

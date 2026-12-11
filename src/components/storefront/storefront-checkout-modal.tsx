@@ -3,11 +3,19 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import Image from "next/image";
 import QRCode from "qrcode";
-import { X, Copy, CheckCircle2, Sparkles, ArrowRight } from "lucide-react";
+import { X, Copy, CheckCircle2, MailCheck, MessageCircle, Sparkles, ArrowRight } from "lucide-react";
 import type { StorefrontData, StorefrontPackage, BookingRequest } from "@/src/lib/storefront/types";
 import { getStorefrontPrice, getBookingTotals } from "@/src/lib/storefront/pricing";
 import { createBookingDraft, localDate, validateBooking, type BookingDraft } from "@/src/lib/storefront/booking";
-import { demoCheckoutGateway, readCheckoutQuote, readPaidTicket, type CheckoutGateway, type CheckoutQuote, type IssuedTicket } from "@/src/lib/storefront/checkout";
+import {
+  demoCheckoutGateway,
+  readCheckoutQuote,
+  readPaidTicket,
+  type CheckoutGateway,
+  type CheckoutQuote,
+  type EmailDeliveryStatus,
+  type IssuedTicket,
+} from "@/src/lib/storefront/checkout";
 import { formatPrice } from "@/src/lib/storefront/format";
 import {
   normalizeVoucherCode,
@@ -18,13 +26,13 @@ import {
 
 type Props = {
   isOpen: boolean; onClose: () => void; data: StorefrontData; initialPackage?: StorefrontPackage;
-  onPackageChange: (pkg: StorefrontPackage) => void; gateway?: CheckoutGateway;
+  onPackageChange: (pkg: StorefrontPackage) => void; gateway?: CheckoutGateway; onOpenChat?: () => void;
 };
 type Prepared = { fingerprint: string; draft: BookingDraft; quote?: CheckoutQuote };
 const inputClass = "min-h-12 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-[16px]! text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#204e4c]";
 const buttonClass = "min-h-12 rounded-xl px-4 py-3 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#204e4c] disabled:cursor-wait disabled:opacity-50";
 
-export function StorefrontCheckoutModal({ isOpen, onClose, data, initialPackage, onPackageChange, gateway = demoCheckoutGateway }: Props) {
+export function StorefrontCheckoutModal({ isOpen, onClose, data, initialPackage, onPackageChange, gateway = demoCheckoutGateway, onOpenChat }: Props) {
   const selected = initialPackage ?? data.product.packages[0];
   const [travelDate, setTravelDate] = useState(() => localDate(new Date(Date.now() + 86400000)));
   const [adultCount, setAdults] = useState(1), [childCount, setChildren] = useState(0);
@@ -34,6 +42,7 @@ export function StorefrontCheckoutModal({ isOpen, onClose, data, initialPackage,
   const [ticket, setTicket] = useState<IssuedTicket>();
   const [ticketImage, setTicketImage] = useState("");
   const [commission, setCommission] = useState<{ netAmount?: number }>();
+  const [emailDelivery, setEmailDelivery] = useState<EmailDeliveryStatus | null>(null);
   const [busy, setBusy] = useState(false), [error, setError] = useState("");
   const [message, setMessage] = useState(""), [copied, setCopied] = useState("");
   const [voucherInput, setVoucherInput] = useState("");
@@ -82,7 +91,7 @@ export function StorefrontCheckoutModal({ isOpen, onClose, data, initialPackage,
       const cached = prepared?.fingerprint === fingerprint ? prepared : undefined;
       const draft = cached?.draft ?? createBookingDraft(request, price, "REQ-" + crypto.randomUUID(), appliedVoucher);
       const next = { fingerprint, draft, quote: cached?.quote };
-      setPrepared(next); setTicket(undefined); setTicketImage(""); setStep("payment");
+      setPrepared(next); setTicket(undefined); setTicketImage(""); setEmailDelivery(null); setStep("payment");
       if (next.quote) return;
       const response = await run(signal => gateway.prepare(draft, { signal, supersedesOrderId: prepared?.quote?.orderId }));
       const quote = readCheckoutQuote(response, draft);
@@ -102,6 +111,11 @@ export function StorefrontCheckoutModal({ isOpen, onClose, data, initialPackage,
         const raw = response as Record<string, unknown>;
         if (raw?.commission && typeof raw.commission === "object") {
           setCommission(raw.commission as { netAmount?: number });
+        }
+        if (raw?.emailDelivery && typeof raw.emailDelivery === "object") {
+          setEmailDelivery(raw.emailDelivery as EmailDeliveryStatus);
+        } else {
+          setEmailDelivery(null);
         }
         setTicket(issued); setStep("success"); setMessage("");
       }
@@ -215,9 +229,21 @@ export function StorefrontCheckoutModal({ isOpen, onClose, data, initialPackage,
         }
       }}>
       <div ref={panel} className="flex max-h-[92dvh] w-full max-w-xl flex-col overflow-hidden rounded-t-3xl bg-white shadow-2xl sm:rounded-2xl">
-        <div className="flex shrink-0 items-center justify-between gap-3 border-b border-slate-200 px-4 py-3">
-          <h2 className="text-base font-bold text-slate-900">{currentStep === "form" ? "Đặt vé tham quan chính hãng" : currentStep === "payment" ? "Thanh toán vé qua VietQR" : "Xác nhận đặt vé thành công"}</h2>
-          <button type="button" aria-label="Đóng đặt vé" onClick={onClose} disabled={busy} className={buttonClass + " shrink-0 bg-slate-100 text-slate-700"}><X aria-hidden="true" className="size-5" /></button>
+        <div className="flex shrink-0 items-center justify-between gap-2 border-b border-slate-200 px-4 py-3">
+          <h2 className="min-w-0 truncate text-base font-bold text-slate-900">{currentStep === "form" ? "Đặt vé tham quan chính hãng" : currentStep === "payment" ? "Thanh toán vé qua VietQR" : "Xác nhận đặt vé thành công"}</h2>
+          <div className="flex shrink-0 items-center gap-2">
+            {onOpenChat && (
+              <button
+                type="button"
+                onClick={onOpenChat}
+                className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-[#204e4c]/25 bg-emerald-50/70 px-3 py-2 text-xs font-semibold text-[#204e4c] hover:bg-emerald-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#204e4c]"
+              >
+                <MessageCircle aria-hidden="true" className="size-4" />
+                Hỏi AI
+              </button>
+            )}
+            <button type="button" aria-label="Đóng đặt vé" onClick={onClose} disabled={busy} className={buttonClass + " shrink-0 bg-slate-100 text-slate-700"}><X aria-hidden="true" className="size-5" /></button>
+          </div>
         </div>
         <div className="overflow-y-auto overscroll-contain p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] sm:p-5">
           <ol aria-label="Tiến trình đặt vé" className="mb-5 flex flex-wrap gap-2 text-sm text-slate-600">
@@ -337,6 +363,24 @@ export function StorefrontCheckoutModal({ isOpen, onClose, data, initialPackage,
                 <button type="button" onClick={() => { const link = document.createElement("a"); link.href = ticketImage; link.download = ticket.code + ".png"; link.click(); }} className={buttonClass + " mt-3 inline-flex items-center bg-[#204e4c] text-white"}>Lưu mã vé</button>
               </div>
             ) : <p role="status">Đang tải mã vé…</p>}
+            {emailDelivery && (
+              emailDelivery.sent ? (
+                <div role="status" className="flex items-start gap-2 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-left text-xs text-emerald-900">
+                  <MailCheck aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-emerald-700" />
+                  <span>
+                    Đã gửi vé điện tử (E-Ticket) tới email <strong>{emailDelivery.recipient}</strong>. Vui lòng kiểm tra cả hộp thư đến và Spam.
+                  </span>
+                </div>
+              ) : emailDelivery.skippedReason === "provider_not_configured" ? (
+                <div role="status" className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-left text-xs text-slate-700">
+                  Vé điện tử đã sẵn sàng lưu ngay bên dưới. Máy chủ chưa cấu hình SMTP/Resend nên chưa gửi email tự động.
+                </div>
+              ) : (
+                <div role="status" className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-left text-xs text-amber-900">
+                  {emailDelivery.message || "Không thể gửi email tự động lúc này."} Vui lòng bấm <strong>Lưu mã vé</strong> ở trên để giữ vé QR.
+                </div>
+              )
+            )}
             {data.tracking?.refCode && (
               <div className="rounded-2xl border border-emerald-200 bg-gradient-to-r from-emerald-50 via-teal-50 to-emerald-50 p-3.5 text-left shadow-xs">
                 <div className="flex items-center justify-between">

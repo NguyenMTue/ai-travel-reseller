@@ -1,7 +1,7 @@
 "use client";
 import { Fragment, useState } from "react";
 import Link from "next/link";
-import { Package, MessageSquare, ArrowUpRight, Search, Compass, X, ShieldCheck, Plus, Trophy, ChevronDown, ChevronUp } from "lucide-react";
+import { Package, ArrowUpRight, Search, Compass, X, ShieldCheck, Plus, Trophy, ChevronDown, ChevronUp } from "lucide-react";
 import { Button } from "@/src/components/ui/button";
 import { Input } from "@/src/components/ui/input";
 import { demoProducts, demoMetrics } from "@/src/lib/merchant-demo";
@@ -136,12 +136,6 @@ export function Dashboard({
               <Button asChild>
                 <Link href={preview ? "/login?next=%2Fmerchant%2Fcampaigns%2Fnew" : "/merchant/campaigns/new"}>
                   Tạo chiến dịch <ArrowUpRight />
-                </Link>
-              </Button>
-              <Button asChild variant="outline">
-                <Link href="/chat">
-                  <MessageSquare />
-                  Khám phá trợ lý AI
                 </Link>
               </Button>
             </div>

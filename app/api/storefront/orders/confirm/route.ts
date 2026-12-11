@@ -1,4 +1,8 @@
 import { createAdminClient } from "../../../../../src/lib/supabase/admin.ts";
+import {
+  sendTicketConfirmationEmail,
+  type EmailDeliveryResult,
+} from "../../../../../src/lib/email/ticket-mailer.ts";
 
 const UUID_REGEX = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 
@@ -6,7 +10,6 @@ const DEMO_RESELLER_ID = "22222222-2222-2222-2222-111111111111"; // Travel Vlogg
 const DEMO_MERCHANT_ID = "11111111-1111-1111-1111-111111111111"; // Sun World Đà Nẵng
 const DEMO_PRODUCT_ID_NHS = "33333333-3333-3333-3333-666666666666"; // Ngũ Hành Sơn
 const DEMO_PRODUCT_ID_BNH = "33333333-3333-3333-3333-333333333333"; // Ba Na Hills
-const DEMO_CAMPAIGN_ID = "44444444-4444-4444-4444-444444444444"; // Ba Na Hills Campaign
 
 export async function POST(request: Request) {
   try {
@@ -33,6 +36,31 @@ export async function POST(request: Request) {
       typeof body.customerPhone === "string" && body.customerPhone.trim()
         ? body.customerPhone.trim()
         : "0905188899";
+
+    const customerEmail =
+      typeof body.customerEmail === "string" && body.customerEmail.trim()
+        ? body.customerEmail.trim()
+        : "";
+
+    const travelDate =
+      typeof body.travelDate === "string" && body.travelDate.trim()
+        ? body.travelDate.trim()
+        : null;
+
+    const adultCount =
+      typeof body.adultCount === "number" && Number.isFinite(body.adultCount)
+        ? Math.trunc(body.adultCount)
+        : null;
+
+    const childCount =
+      typeof body.childCount === "number" && Number.isFinite(body.childCount)
+        ? Math.trunc(body.childCount)
+        : null;
+
+    const merchantName =
+      typeof body.merchantName === "string" && body.merchantName.trim()
+        ? body.merchantName.trim()
+        : null;
 
     const packageName =
       typeof body.packageName === "string" && body.packageName.trim()
@@ -87,8 +115,6 @@ export async function POST(request: Request) {
     let resellerCommission = grossCommission - platformFee;
 
     let dbSuccess = false;
-    let createdOrderId: string | null = null;
-    let createdCommissionId: string | null = null;
 
     // Database interaction with Supabase
     try {
@@ -148,8 +174,6 @@ export async function POST(request: Request) {
 
       if (!rpcError && rpcData?.success) {
         dbSuccess = true;
-        createdOrderId = rpcData.order_id;
-        createdCommissionId = rpcData.commission_id;
         if (rpcData.reseller_commission) {
           resellerCommission = Number(rpcData.reseller_commission);
           grossCommission = Number(rpcData.gross_commission);
@@ -200,7 +224,6 @@ export async function POST(request: Request) {
           .single();
 
         if (!orderErr && newOrder?.id) {
-          createdOrderId = newOrder.id;
           if (finalResellerId && resellerCommission > 0) {
             // Chèn vào commissions khi đơn hàng có Reseller giới thiệu
             const { data: newComm } = await adminClient
@@ -219,7 +242,6 @@ export async function POST(request: Request) {
               .single();
 
             if (newComm?.id) {
-              createdCommissionId = newComm.id;
               dbSuccess = true;
             }
           } else {
@@ -229,6 +251,25 @@ export async function POST(request: Request) {
       }
     } catch (dbErr) {
       console.warn("[STOREFRONT_ORDER_CONFIRM_DB_WARN] Proceeding with simulated demo attribution:", dbErr);
+    }
+
+    const qrPayload = `TRAVEL_LINK_ETICKET:${bookingReference}:${ticketCode}:${orderAmount}`;
+    let emailDelivery: EmailDeliveryResult | null = null;
+    if (customerEmail) {
+      emailDelivery = await sendTicketConfirmationEmail({
+        orderId: bookingReference,
+        ticketCode,
+        qrPayload,
+        packageName,
+        customerName,
+        customerPhone,
+        customerEmail,
+        amount: orderAmount,
+        travelDate,
+        adultCount,
+        childCount,
+        merchantName,
+      });
     }
 
     return Response.json(
@@ -244,10 +285,11 @@ export async function POST(request: Request) {
           customerName,
           customerPhone,
           amount: orderAmount,
-          qrPayload: `TRAVEL_LINK_ETICKET:${bookingReference}:${ticketCode}:${orderAmount}`,
+          qrPayload,
           verifiedAt: new Date().toISOString(),
         },
         resellerId: finalResellerId,
+        emailDelivery,
         commission: hasReferralAttribution
           ? {
               grossAmount: grossCommission,
@@ -269,12 +311,15 @@ export async function POST(request: Request) {
         },
       },
     );
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error("[STOREFRONT_ORDER_CONFIRM_ERROR]", error);
     return Response.json(
       {
         success: false,
-        error: error?.message || "Không thể xử lý xác nhận đơn hàng lúc này",
+        error:
+          error instanceof Error && error.message
+            ? error.message
+            : "Không thể xử lý xác nhận đơn hàng lúc này",
       },
       { status: 500 },
     );

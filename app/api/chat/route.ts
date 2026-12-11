@@ -3,6 +3,7 @@ import { z } from "zod";
 
 import {
   answerProductChat,
+  answerStorefrontTicketChat,
   InvalidAttributionError,
 } from "@/src/lib/ai/chat";
 
@@ -16,18 +17,38 @@ const conversationMessageSchema = z.object({
   content: z.string().trim().min(1).max(2_000),
 });
 
-const chatRequestSchema = z.object({
-  message: z.string().trim().min(1).max(2_000),
-  conversation_history: z
-    .array(conversationMessageSchema)
-    .max(12)
-    .default([]),
-  attribution_context: z.object({
-    reseller_id: z.string().trim().regex(POSTGRES_UUID_PATTERN),
-    campaign_id: z.string().trim().regex(POSTGRES_UUID_PATTERN),
-    product_id: z.string().trim().regex(POSTGRES_UUID_PATTERN),
-  }),
+const storefrontContextSchema = z.object({
+  merchant_slug: z.string().trim().min(1).max(100),
+  product_slug: z.string().trim().min(1).max(160),
+  selected_package_id: z.string().trim().max(120).nullish(),
+  ref_code: z.string().trim().max(120).nullish(),
+  campaign_id: z.string().trim().max(120).nullish(),
+  product_id: z.string().trim().max(120).nullish(),
+  travel_date: z.string().trim().max(32).nullish(),
+  adult_count: z.number().int().min(1).max(100).nullish(),
+  child_count: z.number().int().min(0).max(100).nullish(),
 });
+
+const chatRequestSchema = z
+  .object({
+    message: z.string().trim().min(1).max(2_000),
+    conversation_history: z
+      .array(conversationMessageSchema)
+      .max(12)
+      .default([]),
+    attribution_context: z
+      .object({
+        reseller_id: z.string().trim().regex(POSTGRES_UUID_PATTERN),
+        campaign_id: z.string().trim().regex(POSTGRES_UUID_PATTERN),
+        product_id: z.string().trim().regex(POSTGRES_UUID_PATTERN),
+      })
+      .optional(),
+    storefront_context: storefrontContextSchema.optional(),
+  })
+  .refine((data) => Boolean(data.attribution_context || data.storefront_context), {
+    message: "Missing attribution_context or storefront_context",
+    path: ["storefront_context"],
+  });
 
 export async function POST(request: Request) {
   let body: unknown;
@@ -56,10 +77,49 @@ export async function POST(request: Request) {
   const startTime = Date.now();
 
   try {
+    if (parsed.data.storefront_context) {
+      const sf = parsed.data.storefront_context;
+      const answer = await answerStorefrontTicketChat({
+        message: parsed.data.message,
+        conversationHistory: parsed.data.conversation_history,
+        storefront: {
+          merchantSlug: sf.merchant_slug,
+          productSlug: sf.product_slug,
+          selectedPackageId: sf.selected_package_id,
+          refCode: sf.ref_code,
+          campaignId: sf.campaign_id,
+          productId: sf.product_id,
+          travelDate: sf.travel_date,
+          adultCount: sf.adult_count,
+          childCount: sf.child_count,
+        },
+      });
+
+      const durationMs = Date.now() - startTime;
+
+      console.info(
+        JSON.stringify({
+          tag: "AI_STOREFRONT_CHAT_AUDIT",
+          timestamp: new Date().toISOString(),
+          merchant_slug: sf.merchant_slug,
+          product_slug: sf.product_slug,
+          selected_package_id: sf.selected_package_id ?? null,
+          question_length: parsed.data.message.length,
+          intent_detected: answer.intent_detected,
+          ready_to_book: answer.ready_to_book,
+          reply_length: answer.reply.length,
+          duration_ms: durationMs,
+        }),
+      );
+
+      return NextResponse.json(answer);
+    }
+
+    const attr = parsed.data.attribution_context!;
     const answer = await answerProductChat({
       message: parsed.data.message,
       conversationHistory: parsed.data.conversation_history,
-      attribution: parsed.data.attribution_context,
+      attribution: attr,
     });
 
     const durationMs = Date.now() - startTime;
@@ -68,9 +128,9 @@ export async function POST(request: Request) {
       JSON.stringify({
         tag: "AI_SALES_CHAT_AUDIT",
         timestamp: new Date().toISOString(),
-        reseller_id: parsed.data.attribution_context.reseller_id,
-        campaign_id: parsed.data.attribution_context.campaign_id,
-        product_id: parsed.data.attribution_context.product_id,
+        reseller_id: attr.reseller_id,
+        campaign_id: attr.campaign_id,
+        product_id: attr.product_id,
         question_length: parsed.data.message.length,
         intent_detected: answer.intent_detected,
         has_checkout_url: Boolean(answer.suggested_checkout_url),

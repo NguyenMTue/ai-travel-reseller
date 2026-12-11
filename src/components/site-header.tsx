@@ -27,7 +27,6 @@ export function SiteHeader() {
           <Link href="/#how-it-works" onClick={handleHowItWorksClick}>
             Cách hoạt động
           </Link>
-          <Link href="/chat">Trợ lý AI</Link>
           <Link href="/preview/merchant">Xem Dashboard</Link>
         </nav>
         <div className="header-actions">
