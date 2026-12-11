@@ -7,10 +7,12 @@ import {
   createScheduledTelegramPost,
   deleteScheduledPost,
   listResellerScheduledPosts,
+  processDueTelegramPostsForReseller,
   reschedulePost,
   sendScheduledPostNow,
   type TelegramScheduleStatus,
 } from "@/src/lib/telegram/scheduler-service";
+import { startTelegramAutoPostWorker } from "@/src/lib/telegram/background-worker";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -85,6 +87,8 @@ export async function GET(request: Request) {
     return authErrorResponse(access.status);
   }
 
+  startTelegramAutoPostWorker();
+
   const { searchParams } = new URL(request.url);
   const rawCampaignId = searchParams.get("campaignId")?.trim();
   const rawStatus = searchParams.get("status")?.trim();
@@ -113,6 +117,22 @@ export async function GET(request: Request) {
   }
 
   const parsedLimit = rawLimit ? Number.parseInt(rawLimit, 10) : undefined;
+  const processDueParam = searchParams.get("processDue")?.trim();
+  const shouldProcessDue = processDueParam === "1" || processDueParam === "true";
+
+  let processedDue = null;
+  if (shouldProcessDue) {
+    try {
+      processedDue = await processDueTelegramPostsForReseller(
+        access.client,
+        access.resellerId,
+        { limit: 10 }
+      );
+    } catch {
+      processedDue = null;
+    }
+  }
+
   const meta = getDefaultTelegramMetadata();
 
   const result = await listResellerScheduledPosts(access.client, access.resellerId, {
@@ -126,6 +146,7 @@ export async function GET(request: Request) {
       {
         error: result.error,
         missingTable: Boolean(result.missingTable),
+        processedDue,
         ...meta,
       },
       { status: result.statusCode, headers: NO_STORE_HEADERS }
@@ -135,6 +156,7 @@ export async function GET(request: Request) {
   return NextResponse.json(
     {
       items: result.items,
+      processedDue,
       ...meta,
     },
     { status: 200, headers: NO_STORE_HEADERS }
@@ -146,6 +168,8 @@ export async function POST(request: Request) {
   if (access.status !== "allowed") {
     return authErrorResponse(access.status);
   }
+
+  startTelegramAutoPostWorker();
 
   let input: z.infer<typeof createScheduleSchema>;
   try {

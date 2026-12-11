@@ -1096,14 +1096,21 @@ export async function recordImmediateTelegramPost(
 }
 
 async function claimDueRowsFallback(
-  admin: TelegramDbClient,
-  limit: number
+  dbClient: TelegramDbClient,
+  limit: number,
+  resellerId?: string
 ): Promise<{ rows: DbRow[]; error?: string }> {
   const nowIso = new Date().toISOString();
-  const selectRes = await table(admin, "telegram_scheduled_posts")
+  let selectQuery = table(dbClient, "telegram_scheduled_posts")
     .select("*")
     .eq("status", "scheduled")
-    .lte("scheduled_at", nowIso)
+    .lte("scheduled_at", nowIso);
+
+  if (resellerId) {
+    selectQuery = selectQuery.eq("reseller_id", resellerId);
+  }
+
+  const selectRes = await selectQuery
     .order("scheduled_at", { ascending: true })
     .limit(limit);
 
@@ -1122,12 +1129,16 @@ async function claimDueRowsFallback(
   const claimed: DbRow[] = [];
 
   for (const row of candidates) {
-    const claimRes = await table(admin, "telegram_scheduled_posts")
+    let claimQuery = table(dbClient, "telegram_scheduled_posts")
       .update({ status: "processing", updated_at: nowIso })
       .eq("id", row.id)
-      .eq("status", "scheduled")
-      .select("*")
-      .maybeSingle();
+      .eq("status", "scheduled");
+
+    if (resellerId) {
+      claimQuery = claimQuery.eq("reseller_id", resellerId);
+    }
+
+    const claimRes = await claimQuery.select("*").maybeSingle();
 
     if (!claimRes.error && claimRes.data) {
       claimed.push(claimRes.data);
@@ -1137,8 +1148,196 @@ async function claimDueRowsFallback(
   return { rows: claimed };
 }
 
+type ClaimedExecutionResult = {
+  id: string;
+  status: "sent" | "failed" | "requeued";
+  deliveryType?: TelegramDeliveryType | null;
+  telegramMessageId?: number | null;
+  channelId?: string | null;
+  error?: string | null;
+};
+
+async function executeClaimedTelegramPost(
+  dbClient: TelegramDbClient,
+  row: DbRow,
+  token: string,
+  fetchImpl: typeof fetch
+): Promise<ClaimedExecutionResult> {
+  const rowId = String(row.id);
+  const nextRetry = (Number(row.retry_count) || 0) + 1;
+  const maxRetries = Number(row.max_retries) || 3;
+
+  const channelId =
+    strOrEmpty(row.target_channel_id).trim() ||
+    process.env.TELEGRAM_CHANNEL_ID?.trim() ||
+    "";
+
+  if (!channelId) {
+    const error = "Thiếu kênh Telegram đích.";
+    await table(dbClient, "telegram_scheduled_posts")
+      .update({ status: "failed", retry_count: nextRetry, last_error: error })
+      .eq("id", rowId);
+    return { id: rowId, status: "failed", error };
+  }
+
+  const ctx = await resolveResellerTelegramContext(dbClient, {
+    resellerId: String(row.reseller_id),
+    contentId: String(row.content_id),
+    campaignId: String(row.campaign_id),
+    productId: String(row.product_id),
+    explicitMediaUrl: strOrNull(row.media_url),
+  });
+
+  if (!ctx.ok) {
+    await table(dbClient, "telegram_scheduled_posts")
+      .update({
+        status: "failed",
+        retry_count: nextRetry,
+        last_error: ctx.error,
+      })
+      .eq("id", rowId);
+    return { id: rowId, status: "failed", error: ctx.error };
+  }
+
+  const msg = buildTelegramPostMessage({
+    caption: ctx.content.caption,
+    cta: ctx.content.cta,
+    shortUrl: ctx.shortUrl,
+    customCaption: strOrNull(row.custom_caption),
+  });
+
+  if (!msg.ok) {
+    await table(dbClient, "telegram_scheduled_posts")
+      .update({
+        status: "failed",
+        retry_count: nextRetry,
+        last_error: msg.error,
+      })
+      .eq("id", rowId);
+    return { id: rowId, status: "failed", error: msg.error };
+  }
+
+  const pub = await publishToTelegram(
+    {
+      token,
+      channelId,
+      text: msg.text,
+      mediaCaption: msg.mediaCaption,
+      mediaMode: (strOrNull(row.media_mode) as TelegramMediaMode) || "auto",
+      videoUrl: ctx.videoUrl,
+      photoUrl: ctx.photoUrl,
+    },
+    fetchImpl
+  );
+
+  if (pub.ok) {
+    await table(dbClient, "telegram_scheduled_posts")
+      .update({
+        status: "sent",
+        delivery_type: pub.deliveryType,
+        telegram_message_id: pub.telegramMessageId,
+        resolved_channel_id: pub.channelId,
+        sent_at: new Date().toISOString(),
+        last_error: null,
+      })
+      .eq("id", rowId);
+    return {
+      id: rowId,
+      status: "sent",
+      deliveryType: pub.deliveryType,
+      telegramMessageId: pub.telegramMessageId,
+      channelId: pub.channelId,
+    };
+  }
+
+  if (pub.transient && nextRetry < maxRetries) {
+    const nextScheduledAt = new Date(Date.now() + 5 * 60 * 1000).toISOString();
+    await table(dbClient, "telegram_scheduled_posts")
+      .update({
+        status: "scheduled",
+        retry_count: nextRetry,
+        scheduled_at: nextScheduledAt,
+        last_error: pub.error,
+      })
+      .eq("id", rowId);
+    return { id: rowId, status: "requeued", error: pub.error };
+  }
+
+  await table(dbClient, "telegram_scheduled_posts")
+    .update({
+      status: "failed",
+      retry_count: nextRetry,
+      last_error: pub.error,
+    })
+    .eq("id", rowId);
+  return { id: rowId, status: "failed", error: pub.error };
+}
+
+function summarizeExecutionResults(
+  results: ClaimedExecutionResult[]
+): CronProcessSummary {
+  const summary: CronProcessSummary = {
+    processed: results.length,
+    sent: 0,
+    failed: 0,
+    requeued: 0,
+    items: results,
+  };
+  for (const item of results) {
+    if (item.status === "sent") summary.sent += 1;
+    else if (item.status === "requeued") summary.requeued += 1;
+    else summary.failed += 1;
+  }
+  return summary;
+}
+
 /**
- * Claims and processes due scheduled Telegram posts via Cron worker.
+ * Claims and processes due scheduled Telegram posts for a specific authenticated reseller
+ * (safe against concurrent cron/background workers via optimistic lock on status='scheduled').
+ */
+export async function processDueTelegramPostsForReseller(
+  client: TelegramDbClient,
+  resellerId: string,
+  options?: {
+    limit?: number;
+    fetchImpl?: typeof fetch;
+  }
+): Promise<CronProcessSummary> {
+  const token = process.env.TELEGRAM_BOT_TOKEN?.trim();
+  if (!token) {
+    return {
+      processed: 0,
+      sent: 0,
+      failed: 0,
+      requeued: 0,
+      items: [],
+    };
+  }
+
+  const fetchImpl = options?.fetchImpl ?? fetch;
+  const clampedLimit = Math.min(Math.max(Math.trunc(options?.limit ?? 10), 1), 20);
+  const claimed = await claimDueRowsFallback(client, clampedLimit, resellerId);
+  if (claimed.error) {
+    return {
+      processed: 0,
+      sent: 0,
+      failed: 0,
+      requeued: 0,
+      items: [],
+      error: claimed.error,
+    };
+  }
+
+  const results: ClaimedExecutionResult[] = [];
+  for (const row of claimed.rows) {
+    results.push(await executeClaimedTelegramPost(client, row, token, fetchImpl));
+  }
+
+  return summarizeExecutionResults(results);
+}
+
+/**
+ * Claims and processes due scheduled Telegram posts via Cron or background worker.
  */
 export async function processDueTelegramScheduledPosts(options?: {
   adminClient?: TelegramDbClient;
@@ -1208,131 +1407,10 @@ export async function processDueTelegramScheduledPosts(options?: {
     claimedRows = fallback.rows;
   }
 
-  const summary: CronProcessSummary = {
-    processed: claimedRows.length,
-    sent: 0,
-    failed: 0,
-    requeued: 0,
-    items: [],
-  };
-
+  const results: ClaimedExecutionResult[] = [];
   for (const row of claimedRows) {
-    const rowId = String(row.id);
-    const nextRetry = (Number(row.retry_count) || 0) + 1;
-    const maxRetries = Number(row.max_retries) || 3;
-
-    const channelId =
-      strOrEmpty(row.target_channel_id).trim() ||
-      process.env.TELEGRAM_CHANNEL_ID?.trim() ||
-      "";
-
-    if (!channelId) {
-      const error = "Thiếu kênh Telegram đích.";
-      await table(admin, "telegram_scheduled_posts")
-        .update({ status: "failed", retry_count: nextRetry, last_error: error })
-        .eq("id", rowId);
-      summary.failed += 1;
-      summary.items.push({ id: rowId, status: "failed", error });
-      continue;
-    }
-
-    const ctx = await resolveResellerTelegramContext(admin, {
-      resellerId: String(row.reseller_id),
-      contentId: String(row.content_id),
-      campaignId: String(row.campaign_id),
-      productId: String(row.product_id),
-      explicitMediaUrl: strOrNull(row.media_url),
-    });
-
-    if (!ctx.ok) {
-      await table(admin, "telegram_scheduled_posts")
-        .update({
-          status: "failed",
-          retry_count: nextRetry,
-          last_error: ctx.error,
-        })
-        .eq("id", rowId);
-      summary.failed += 1;
-      summary.items.push({ id: rowId, status: "failed", error: ctx.error });
-      continue;
-    }
-
-    const msg = buildTelegramPostMessage({
-      caption: ctx.content.caption,
-      cta: ctx.content.cta,
-      shortUrl: ctx.shortUrl,
-      customCaption: strOrNull(row.custom_caption),
-    });
-
-    if (!msg.ok) {
-      await table(admin, "telegram_scheduled_posts")
-        .update({
-          status: "failed",
-          retry_count: nextRetry,
-          last_error: msg.error,
-        })
-        .eq("id", rowId);
-      summary.failed += 1;
-      summary.items.push({ id: rowId, status: "failed", error: msg.error });
-      continue;
-    }
-
-    const pub = await publishToTelegram(
-      {
-        token,
-        channelId,
-        text: msg.text,
-        mediaCaption: msg.mediaCaption,
-        mediaMode: (strOrNull(row.media_mode) as TelegramMediaMode) || "auto",
-        videoUrl: ctx.videoUrl,
-        photoUrl: ctx.photoUrl,
-      },
-      fetchImpl
-    );
-
-    if (pub.ok) {
-      await table(admin, "telegram_scheduled_posts")
-        .update({
-          status: "sent",
-          delivery_type: pub.deliveryType,
-          telegram_message_id: pub.telegramMessageId,
-          resolved_channel_id: pub.channelId,
-          sent_at: new Date().toISOString(),
-          last_error: null,
-        })
-        .eq("id", rowId);
-      summary.sent += 1;
-      summary.items.push({
-        id: rowId,
-        status: "sent",
-        deliveryType: pub.deliveryType,
-        telegramMessageId: pub.telegramMessageId,
-        channelId: pub.channelId,
-      });
-    } else if (pub.transient && nextRetry < maxRetries) {
-      const nextScheduledAt = new Date(Date.now() + 5 * 60 * 1000).toISOString();
-      await table(admin, "telegram_scheduled_posts")
-        .update({
-          status: "scheduled",
-          retry_count: nextRetry,
-          scheduled_at: nextScheduledAt,
-          last_error: pub.error,
-        })
-        .eq("id", rowId);
-      summary.requeued += 1;
-      summary.items.push({ id: rowId, status: "requeued", error: pub.error });
-    } else {
-      await table(admin, "telegram_scheduled_posts")
-        .update({
-          status: "failed",
-          retry_count: nextRetry,
-          last_error: pub.error,
-        })
-        .eq("id", rowId);
-      summary.failed += 1;
-      summary.items.push({ id: rowId, status: "failed", error: pub.error });
-    }
+    results.push(await executeClaimedTelegramPost(admin, row, token, fetchImpl));
   }
 
-  return summary;
+  return summarizeExecutionResults(results);
 }

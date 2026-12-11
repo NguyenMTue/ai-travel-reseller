@@ -10,7 +10,10 @@ import {
   validateTelegramChannelId,
   validateTelegramCronSecret,
 } from "../src/lib/telegram/publisher.ts";
-import { processDueTelegramScheduledPosts } from "../src/lib/telegram/scheduler-service.ts";
+import {
+  processDueTelegramPostsForReseller,
+  processDueTelegramScheduledPosts,
+} from "../src/lib/telegram/scheduler-service.ts";
 
 test("validateTelegramChannelId accepts empty/default, @username, and numeric chat IDs", () => {
   assert.deepEqual(validateTelegramChannelId(undefined), { valid: true, value: null });
@@ -464,6 +467,182 @@ test("processDueTelegramScheduledPosts marks sent, requeues transient failures, 
     const failUpdate = admin.updates.find((u) => u.id === "sched-fail");
     assert.equal(failUpdate?.payload.status, "failed");
     assert.equal(failUpdate?.payload.retry_count, 3);
+  } finally {
+    if (prevToken === undefined) delete process.env.TELEGRAM_BOT_TOKEN;
+    else process.env.TELEGRAM_BOT_TOKEN = prevToken;
+    if (prevChannel === undefined) delete process.env.TELEGRAM_CHANNEL_ID;
+    else process.env.TELEGRAM_CHANNEL_ID = prevChannel;
+  }
+});
+
+test("processDueTelegramPostsForReseller claims due rows optimistically and skips already-claimed rows", async () => {
+  const prevToken = process.env.TELEGRAM_BOT_TOKEN;
+  const prevChannel = process.env.TELEGRAM_CHANNEL_ID;
+  try {
+    process.env.TELEGRAM_BOT_TOKEN = "999:BOT_TOKEN";
+    process.env.TELEGRAM_CHANNEL_ID = "-1005898797688";
+
+    const dueCandidates = [
+      {
+        id: "sched-due-1",
+        reseller_id: "res-1",
+        campaign_id: "camp-1",
+        product_id: "prod-1",
+        content_id: "cont-1",
+        target_channel_id: null,
+        media_mode: "text",
+        media_url: null,
+        custom_caption: null,
+        retry_count: 0,
+        max_retries: 3,
+        status: "scheduled",
+      },
+      {
+        id: "sched-claimed-by-other",
+        reseller_id: "res-1",
+        campaign_id: "camp-1",
+        product_id: "prod-1",
+        content_id: "cont-2",
+        target_channel_id: null,
+        media_mode: "text",
+        media_url: null,
+        custom_caption: null,
+        retry_count: 0,
+        max_retries: 3,
+        status: "scheduled",
+      },
+    ];
+
+    const finalUpdates: Array<{ id: string; payload: Record<string, unknown> }> = [];
+    const seenResellerFilters: unknown[] = [];
+
+    const mockClient = {
+      from(table: string) {
+        return {
+          select() {
+            const filters: Record<string, unknown> = {};
+            const chain = {
+              eq(col: string, val: unknown) {
+                filters[col] = val;
+                if (table === "telegram_scheduled_posts" && col === "reseller_id") {
+                  seenResellerFilters.push(val);
+                }
+                return chain;
+              },
+              lte() {
+                return chain;
+              },
+              not() {
+                return chain;
+              },
+              order() {
+                return chain;
+              },
+              limit() {
+                if (table === "telegram_scheduled_posts") {
+                  return Promise.resolve({ data: dueCandidates, error: null });
+                }
+                return Promise.resolve({ data: [], error: null });
+              },
+              maybeSingle() {
+                if (table === "contents") {
+                  return Promise.resolve({
+                    data: {
+                      id: filters.id,
+                      campaign_id: filters.campaign_id,
+                      reseller_id: null,
+                      hook: "Hook reseller sweep",
+                      caption: "Caption reseller sweep",
+                      cta: "Đặt ngay [LINK_MUA_VE]",
+                      video_url: null,
+                    },
+                    error: null,
+                  });
+                }
+                if (table === "campaigns") {
+                  return Promise.resolve({
+                    data: {
+                      id: filters.id,
+                      name: "Tour Bà Nà",
+                      product_id: "prod-1",
+                      merchant_id: "merch-1",
+                      status: "active",
+                    },
+                    error: null,
+                  });
+                }
+                if (table === "affiliate_links") {
+                  return Promise.resolve({
+                    data: {
+                      unique_code: "code123",
+                      short_url: "https://travellink.ai/r/code123",
+                    },
+                    error: null,
+                  });
+                }
+                return Promise.resolve({ data: null, error: null });
+              },
+            };
+            return chain;
+          },
+          update(payload: Record<string, unknown>) {
+            const filters: Record<string, unknown> = {};
+            const updateChain = {
+              eq(col: string, val: unknown) {
+                filters[col] = val;
+                return updateChain;
+              },
+              select() {
+                return {
+                  maybeSingle() {
+                    const id = String(filters.id);
+                    if (id === "sched-claimed-by-other") {
+                      // Simulate another worker already claiming this row
+                      return Promise.resolve({ data: null, error: null });
+                    }
+                    return Promise.resolve({
+                      data: dueCandidates.find((r) => r.id === id) ?? null,
+                      error: null,
+                    });
+                  },
+                };
+              },
+              then(
+                resolveFn: (val: { error: null }) => unknown
+              ) {
+                finalUpdates.push({ id: String(filters.id), payload });
+                return Promise.resolve(resolveFn({ error: null }));
+              },
+            };
+            return updateChain;
+          },
+        };
+      },
+    };
+
+    const summary = await processDueTelegramPostsForReseller(
+      mockClient,
+      "res-1",
+      {
+        limit: 10,
+        fetchImpl: async () =>
+          new Response(
+            JSON.stringify({ ok: true, result: { message_id: 888 } }),
+            { status: 200 }
+          ),
+      }
+    );
+
+    assert.equal(summary.processed, 1);
+    assert.equal(summary.sent, 1);
+    assert.equal(summary.failed, 0);
+    assert.equal(summary.requeued, 0);
+    assert.ok(seenResellerFilters.includes("res-1"));
+    assert.equal(finalUpdates.length, 1);
+    assert.equal(finalUpdates[0].id, "sched-due-1");
+    assert.equal(finalUpdates[0].payload.status, "sent");
+    assert.equal(finalUpdates[0].payload.telegram_message_id, 888);
+    assert.equal(finalUpdates[0].payload.resolved_channel_id, "-1005898797688");
   } finally {
     if (prevToken === undefined) delete process.env.TELEGRAM_BOT_TOKEN;
     else process.env.TELEGRAM_BOT_TOKEN = prevToken;

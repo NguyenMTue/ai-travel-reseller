@@ -7,35 +7,15 @@ import { Button } from "@/src/components/ui/button";
 import { Input } from "@/src/components/ui/input";
 import { playableVideoUrl } from "@/src/lib/video-delivery";
 import {
+  getSchedulePresetDate,
+  SCHEDULE_PRESETS,
   TelegramScheduleList,
+  toLocalDatetimeInputValue,
   type TelegramMediaMode,
   type TelegramScheduleRecord,
 } from "./telegram-schedule-list";
 
 const emptySubscribe = () => () => {};
-
-function toLocalDatetimeInputValue(date: Date): string {
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
-}
-
-function getPresetDate(preset: "15m" | "1h" | "tonight" | "tomorrow9am"): Date {
-  const now = new Date();
-  if (preset === "15m") return new Date(now.getTime() + 15 * 60 * 1000);
-  if (preset === "1h") return new Date(now.getTime() + 60 * 60 * 1000);
-  if (preset === "tonight") {
-    const target = new Date(now);
-    target.setHours(20, 0, 0, 0);
-    if (target.getTime() <= now.getTime() + 5 * 60 * 1000) {
-      target.setDate(target.getDate() + 1);
-    }
-    return target;
-  }
-  const tomorrow = new Date(now);
-  tomorrow.setDate(tomorrow.getDate() + 1);
-  tomorrow.setHours(9, 0, 0, 0);
-  return tomorrow;
-}
 
 export function TelegramAutoPostPanel({
   contentId,
@@ -83,7 +63,7 @@ export function TelegramAutoPostPanel({
   const hasPlayableVideo = Boolean(playableVideoUrl(videoUrl));
   const minDateInput = hydrated ? toLocalDatetimeInputValue(new Date()) : "";
   const effectiveScheduledInput =
-    scheduledInput || (hydrated ? toLocalDatetimeInputValue(getPresetDate("1h")) : "");
+    scheduledInput || (hydrated ? toLocalDatetimeInputValue(getSchedulePresetDate("1h")) : "");
 
   const applyScheduleResponse = useCallback((body: unknown, ok: boolean) => {
     if (body && typeof body === "object") {
@@ -103,12 +83,16 @@ export function TelegramAutoPostPanel({
     }
   }, []);
 
+  const hasPendingSchedules = items.some(
+    (item) => item.status === "scheduled" || item.status === "processing"
+  );
+
   const loadSchedules = useCallback(async () => {
     if (preview) return;
     setLoading(true);
     try {
       const response = await fetch(
-        `/api/reseller/telegram/schedules?campaignId=${encodeURIComponent(campaignId)}`,
+        `/api/reseller/telegram/schedules?campaignId=${encodeURIComponent(campaignId)}&processDue=1`,
         { credentials: "same-origin", cache: "no-store" }
       );
       const body: unknown = await response.json().catch(() => null);
@@ -124,7 +108,7 @@ export function TelegramAutoPostPanel({
     if (preview) return;
     let active = true;
     fetch(
-      `/api/reseller/telegram/schedules?campaignId=${encodeURIComponent(campaignId)}`,
+      `/api/reseller/telegram/schedules?campaignId=${encodeURIComponent(campaignId)}&processDue=1`,
       { credentials: "same-origin", cache: "no-store" }
     )
       .then(async (response) => {
@@ -140,6 +124,31 @@ export function TelegramAutoPostPanel({
       active = false;
     };
   }, [applyScheduleResponse, campaignId, preview]);
+
+  useEffect(() => {
+    if (preview || !hasPendingSchedules) return;
+    let active = true;
+    const poll = () => {
+      fetch(
+        `/api/reseller/telegram/schedules?campaignId=${encodeURIComponent(campaignId)}&processDue=1`,
+        { credentials: "same-origin", cache: "no-store" }
+      )
+        .then(async (response) => {
+          const body: unknown = await response.json().catch(() => null);
+          if (active) {
+            applyScheduleResponse(body, response.ok);
+          }
+        })
+        .catch(() => {
+          // Keep polling resilient
+        });
+    };
+    const intervalId = setInterval(poll, 15_000);
+    return () => {
+      active = false;
+      clearInterval(intervalId);
+    };
+  }, [applyScheduleResponse, campaignId, hasPendingSchedules, preview]);
 
   async function handleCreateSchedule(event: React.FormEvent) {
     event.preventDefault();
@@ -382,19 +391,14 @@ export function TelegramAutoPostPanel({
               disabled={preview || submitting}
             />
             <div className="mt-2 flex flex-wrap gap-1.5">
-              {[
-                { key: "15m" as const, label: "+15 phút" },
-                { key: "1h" as const, label: "+1 giờ" },
-                { key: "tonight" as const, label: "20:00 hôm nay" },
-                { key: "tomorrow9am" as const, label: "09:00 ngày mai" },
-              ].map((preset) => (
+              {SCHEDULE_PRESETS.map((preset) => (
                 <button
                   key={preset.key}
                   type="button"
                   disabled={preview || submitting}
                   onClick={() =>
                     setScheduledInput(
-                      toLocalDatetimeInputValue(getPresetDate(preset.key))
+                      toLocalDatetimeInputValue(getSchedulePresetDate(preset.key))
                     )
                   }
                   className="rounded-md border border-border bg-secondary/70 px-2 py-1 text-xs text-foreground hover:bg-secondary disabled:opacity-50"

@@ -1,5 +1,6 @@
 "use client";
 
+import { useSyncExternalStore } from "react";
 import {
   AlertCircle,
   CheckCircle2,
@@ -45,6 +46,59 @@ export interface TelegramScheduleRecord {
   lastError: string | null;
   sentAt: string | null;
   createdAt: string;
+}
+
+export interface TelegramContentOption {
+  id: string;
+  persona: string | null;
+  hook: string | null;
+  caption: string | null;
+  cta: string | null;
+  videoUrl: string | null;
+}
+
+export interface TelegramCampaignOption {
+  campaignId: string;
+  campaignName: string;
+  productId: string;
+  targetLocation: string | null;
+  commissionRate: number | null;
+  affiliateShortUrl: string | null;
+  contents: TelegramContentOption[];
+}
+
+export type SchedulePresetKey = "2m" | "15m" | "1h" | "tonight" | "tomorrow9am";
+
+export const SCHEDULE_PRESETS: Array<{ key: SchedulePresetKey; label: string }> = [
+  { key: "2m", label: "+2 phút" },
+  { key: "15m", label: "+15 phút" },
+  { key: "1h", label: "+1 giờ" },
+  { key: "tonight", label: "20:00 hôm nay" },
+  { key: "tomorrow9am", label: "09:00 ngày mai" },
+];
+
+export function toLocalDatetimeInputValue(date: Date): string {
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
+export function getSchedulePresetDate(preset: SchedulePresetKey): Date {
+  const now = new Date();
+  if (preset === "2m") return new Date(now.getTime() + 2 * 60 * 1000);
+  if (preset === "15m") return new Date(now.getTime() + 15 * 60 * 1000);
+  if (preset === "1h") return new Date(now.getTime() + 60 * 60 * 1000);
+  if (preset === "tonight") {
+    const target = new Date(now);
+    target.setHours(20, 0, 0, 0);
+    if (target.getTime() <= now.getTime() + 5 * 60 * 1000) {
+      target.setDate(target.getDate() + 1);
+    }
+    return target;
+  }
+  const tomorrow = new Date(now);
+  tomorrow.setDate(tomorrow.getDate() + 1);
+  tomorrow.setHours(9, 0, 0, 0);
+  return tomorrow;
 }
 
 const STATUS_META: Record<
@@ -93,7 +147,68 @@ export function formatScheduleDateTime(iso: string | null | undefined): string {
   return new Intl.DateTimeFormat("vi-VN", {
     dateStyle: "short",
     timeStyle: "short",
+    timeZone: "Asia/Ho_Chi_Minh",
   }).format(parsed);
+}
+
+let clockNowMs = Date.now();
+const clockListeners = new Set<() => void>();
+let clockInterval: ReturnType<typeof setInterval> | null = null;
+
+function subscribeClock(listener: () => void): () => void {
+  if (clockListeners.size === 0) {
+    clockNowMs = Date.now();
+  }
+  clockListeners.add(listener);
+  if (clockInterval === null) {
+    clockInterval = setInterval(() => {
+      clockNowMs = Date.now();
+      for (const cb of clockListeners) {
+        cb();
+      }
+    }, 15_000);
+  }
+  return () => {
+    clockListeners.delete(listener);
+    if (clockListeners.size === 0 && clockInterval !== null) {
+      clearInterval(clockInterval);
+      clockInterval = null;
+    }
+  };
+}
+
+function getClockSnapshot(): number {
+  return clockNowMs;
+}
+
+function getServerClockSnapshot(): null {
+  return null;
+}
+
+export function formatCountdownLabel(
+  scheduledAtIso: string,
+  nowMs: number | null
+): string | null {
+  if (nowMs === null) return null;
+  const scheduledMs = Date.parse(scheduledAtIso);
+  if (Number.isNaN(scheduledMs)) return null;
+
+  const diffMs = scheduledMs - nowMs;
+  if (diffMs <= 0) return "đã đến giờ — đang chờ quét tự động";
+  if (diffMs < 60_000) return "còn dưới 1 phút";
+
+  const totalMinutes = Math.ceil(diffMs / 60_000);
+  if (totalMinutes < 60) return `còn ${totalMinutes} phút nữa`;
+
+  const hours = Math.floor(totalMinutes / 60);
+  const mins = totalMinutes % 60;
+  if (hours < 24) {
+    return mins > 0 ? `còn ${hours} giờ ${mins} phút nữa` : `còn ${hours} giờ nữa`;
+  }
+
+  const days = Math.floor(hours / 24);
+  const remHours = hours % 24;
+  return remHours > 0 ? `còn ${days} ngày ${remHours} giờ nữa` : `còn ${days} ngày nữa`;
 }
 
 function DeliveryIcon({ type }: { type: TelegramDeliveryType | TelegramMediaMode }) {
@@ -119,6 +234,12 @@ export function TelegramScheduleList({
   onCancel: (id: string) => void;
   onDelete: (id: string) => void;
 }) {
+  const nowMs = useSyncExternalStore(
+    subscribeClock,
+    getClockSnapshot,
+    getServerClockSnapshot
+  );
+
   if (items.length === 0) {
     return (
       <p className="rounded-lg border border-dashed border-border bg-secondary/40 px-4 py-5 text-center text-sm text-muted-foreground">
@@ -142,6 +263,11 @@ export function TelegramScheduleList({
           item.status === "cancelled";
         const canCancel = item.status === "scheduled";
         const canDelete = item.status !== "processing";
+        const countdown =
+          item.status === "scheduled"
+            ? formatCountdownLabel(item.scheduledAt, nowMs)
+            : null;
+        const isDue = countdown === "đã đến giờ — đang chờ quét tự động";
 
         return (
           <li
@@ -188,7 +314,17 @@ export function TelegramScheduleList({
                 )}
 
                 <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
-                  <span>Hẹn đăng: {formatScheduleDateTime(item.scheduledAt)}</span>
+                  <span>
+                    Hẹn đăng: {formatScheduleDateTime(item.scheduledAt)}
+                    {countdown && (
+                      <span
+                        className={isDue ? "font-medium text-amber-700" : undefined}
+                      >
+                        {" "}
+                        ({countdown})
+                      </span>
+                    )}
+                  </span>
                   {item.sentAt && (
                     <span>Đã gửi lúc: {formatScheduleDateTime(item.sentAt)}</span>
                   )}
