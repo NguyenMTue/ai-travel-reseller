@@ -22,6 +22,7 @@ import { dataFailureDescriptions, type DataFailureKind } from "@/src/lib/reselle
 import { FeedRetry } from "./campaign-feed";
 import { useTrackingScope } from "./tracking-scope";
 import { prepareCtaWithLink, trackingScopeKey, trackingUrlAudience } from "@/src/lib/reseller/tracking-cta";
+import { TelegramAutoPostPanel } from "./telegram-auto-post-panel";
 
 function CopyField({ label, value }: { label: string; value: string | null }) {
   const id = useId();
@@ -125,7 +126,12 @@ export function ContentKit({ variants, contentStatus, contentReason, campaignId,
       const response = await fetch("/api/reseller/telegram/post", {
         method: "POST", credentials: "same-origin", redirect: "error",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ contentId: selected.id, campaignId, productId }),
+        body: JSON.stringify({
+          contentId: selected.id,
+          campaignId,
+          productId,
+          mediaMode: "auto",
+        }),
       });
       const body: unknown = await response.json();
       if (!response.ok || !body || typeof body !== "object" || !("message" in body) || typeof body.message !== "string") {
@@ -279,7 +285,7 @@ export function ContentKit({ variants, contentStatus, contentReason, campaignId,
           </div>
           <section className="mt-5 rounded-xl border border-border bg-white p-4 sm:p-5" aria-label="Đăng lên Telegram">
             <h3 className="font-medium">Đăng lên kênh Telegram của nền tảng</h3>
-            <p className="mt-2 text-sm text-muted-foreground">Bài đăng gồm caption, CTA và link tiếp thị của bạn.</p>
+            <p className="mt-2 text-sm text-muted-foreground">Bài đăng tự động đính kèm video/ảnh bìa (nếu có), caption, CTA và link tiếp thị của bạn.</p>
             {!productId && <p role="note" className="mt-3 text-sm">Chiến dịch chưa liên kết sản phẩm hợp lệ.</p>}
             {!link && productId && <p role="note" className="mt-3 text-sm">Tạo link tiếp thị trước khi đăng để ghi nhận hoa hồng.</p>}
             {preview && <p role="note" className="mt-3 text-sm">Bản xem trước không gửi bài thật.</p>}
@@ -290,6 +296,14 @@ export function ContentKit({ variants, contentStatus, contentReason, campaignId,
             </Button>
             {telegramMessage && <p role={telegramState === "error" ? "alert" : "status"} className="mt-3 text-sm">{telegramMessage}</p>}
           </section>
+          <TelegramAutoPostPanel
+            contentId={selected.id}
+            campaignId={campaignId}
+            productId={productId}
+            videoUrl={selected.videoUrl}
+            hasAffiliateLink={Boolean(link)}
+            preview={preview}
+          />
         </>
       )}
       <TikTokSubmissionForm
