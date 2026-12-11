@@ -19,7 +19,7 @@ export function ResellerShell({
     <div className={`${mobileNavigation ? styles.shell : ""} flex min-h-dvh flex-col bg-background`}>
       <header className={`${styles.safeHeader} border-b border-border bg-background`}>
         <div className="mx-auto flex w-full max-w-[1320px] flex-wrap items-center justify-between gap-4 px-4 py-5 sm:px-6 lg:px-10">
-          <Brand />
+          <Brand href={preview ? "/preview/reseller" : "/reseller/campaigns"} />
           <p className="text-xs text-muted-foreground">
             Không gian Cộng tác viên
           </p>

@@ -13,19 +13,11 @@ import {
   RefreshCw,
 } from "lucide-react";
 import { Button } from "@/src/components/ui/button";
-import { formatDateTimeVN } from "@/src/lib/format-vn";
+import { formatDateTimeVN, formatVndVN as formatVND } from "@/src/lib/format-vn";
 import type {
   AdminFlaggedOrder,
   AdminBotClick,
 } from "@/src/lib/admin/admin-service";
-
-function formatVND(amount: number): string {
-  return new Intl.NumberFormat("vi-VN", {
-    style: "currency",
-    currency: "VND",
-    maximumFractionDigits: 0,
-  }).format(amount);
-}
 
 export function AdminFraudManagement({
   initialFlaggedOrders,

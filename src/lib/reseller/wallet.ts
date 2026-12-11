@@ -87,8 +87,21 @@ export function formatWalletDate(value: string, rpcUpdated = false): string {
     || +hour > 23 || +minute > 59 || +second > 59) return "Chưa có thời gian hợp lệ";
   const date = new Date(value.replace(" ", "T") + (hasZone ? "" : "Z"));
   if (!Number.isFinite(date.getTime())) return "Chưa có thời gian hợp lệ";
-  return new Intl.DateTimeFormat("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", day: "2-digit", month: "2-digit",
-    year: "numeric", hour: "2-digit", minute: "2-digit", hour12: false }).format(date);
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Asia/Ho_Chi_Minh",
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  }).formatToParts(date);
+  const map: Record<string, string> = {};
+  for (const part of parts) {
+    if (part.type !== "literal") map[part.type] = part.value;
+  }
+  const formattedHour = map.hour === "24" ? "00" : map.hour;
+  return `${formattedHour}:${map.minute} ${map.day}/${map.month}/${map.year}`;
 }
 export function walletStatus(status: string): { label: string; tone: string } {
   const labels: Record<string, {label: string; tone: string}> = { pending: { label: "Chờ đối soát", tone: "pending" }, confirmed: { label: "Đã xác nhận", tone: "confirmed" },

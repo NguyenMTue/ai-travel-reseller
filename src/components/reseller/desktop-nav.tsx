@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Film, House, Layers3, Wallet } from "lucide-react";
+import { Film, Layers3, Wallet } from "lucide-react";
 import { Button } from "@/src/components/ui/button";
 
 export function ResellerDesktopNav({ preview, className }: { preview: boolean; className: string }) {
@@ -44,12 +44,6 @@ export function ResellerDesktopNav({ preview, className }: { preview: boolean; c
           <Wallet size={17} aria-hidden="true" />Ví hoa hồng
         </Link>
       </Button>
-      <Link
-        href="/"
-        className="flex min-h-11 items-center gap-2 rounded-lg px-4 py-3 text-muted-foreground hover:bg-secondary hover:text-primary"
-      >
-        <House size={17} aria-hidden="true" />Trang chủ
-      </Link>
     </nav>
   );
 }

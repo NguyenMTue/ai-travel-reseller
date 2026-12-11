@@ -124,3 +124,11 @@ export function formatIsoDateVN(date: Date = new Date()): string {
     day: "2-digit",
   }).format(date);
 }
+
+/**
+ * Formats VND currency deterministically without ICU-dependent NBSP or symbol placement.
+ */
+export function formatVndVN(amount: number): string {
+  const safe = Number.isFinite(amount) ? Math.round(amount) : 0;
+  return `${new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 0 }).format(safe)} ₫`;
+}

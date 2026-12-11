@@ -110,7 +110,12 @@ export function filterCampaigns(
 export function getFilterOptions(campaigns: CampaignFeedItem[]) {
   const uniqueOptions = (values: (string | null)[]) =>
     [...new Set(values.filter((value): value is string => Boolean(value?.trim())))]
-      .sort((a, b) => a.localeCompare(b, "vi"));
+      .sort((a, b) => {
+        const na = normalizeSearch(a);
+        const nb = normalizeSearch(b);
+        if (na !== nb) return na < nb ? -1 : 1;
+        return a < b ? -1 : a > b ? 1 : 0;
+      });
   return {
     categories: uniqueOptions(campaigns.map((campaign) => campaign.category)),
     locations: uniqueOptions(campaigns.map((campaign) => campaign.location)),

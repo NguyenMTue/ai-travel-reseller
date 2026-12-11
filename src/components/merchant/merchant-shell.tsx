@@ -59,7 +59,7 @@ export function MerchantShell({ children, preview = false, productCount }: { chi
           else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
         }
       }}>
-      <div className="sidebar-brand"><Brand /><button type="button" className="mobile-close" aria-label="Đóng điều hướng" onClick={close}><X /></button></div>
+      <div className="sidebar-brand"><Brand href={root} /><button type="button" className="mobile-close" aria-label="Đóng điều hướng" onClick={close}><X /></button></div>
       <div className="workspace"><span className="workspace-avatar">M</span><div><strong>Không gian doanh nghiệp</strong><small>Merchant Portal</small></div></div>
       <p className="nav-label">KHÔNG GIAN LÀM VIỆC</p>
       <nav aria-label="Điều hướng Merchant">
@@ -75,14 +75,14 @@ export function MerchantShell({ children, preview = false, productCount }: { chi
         <Link href="/chat" onClick={close}><MessageSquare size={19} aria-hidden="true" />Trợ lý AI<ArrowUpRight size={15} aria-hidden="true" /></Link>
       </nav>
       <div className="sidebar-bottom">
-        <div className="help-card"><Compass /><h3>Mỗi kết nối,<br />một cơ hội mới.</h3><p>Khám phá cách TravelLink đồng hành cùng bạn.</p><Link href="/#how-it-works">Tìm hiểu thêm ↗</Link></div>
+        <div className="help-card"><Compass /><h3>Mỗi kết nối,<br />một cơ hội mới.</h3><p>Khám phá cách TravelLink đồng hành cùng bạn.</p></div>
         {preview ? <Link className="sidebar-login" href="/login">Đăng nhập tài khoản <ArrowUpRight size={16} /></Link> : <form action={async () => { await logout(); }}><Button variant="ghost" type="submit"><LogOut />Đăng xuất</Button></form>}
       </div>
     </aside>
     <div className="dashboard-body" inert={open}>
       <header className={"dashboard-header " + styles.header}>
         <div className={styles.breadcrumb}><button ref={trigger} type="button" className="mobile-menu" aria-controls="merchant-sidebar" aria-expanded={open} aria-label="Mở điều hướng" onClick={() => setOpen(value => !value)}><Menu /></button><span>Không gian doanh nghiệp <span className="breadcrumb">/ {current.label}</span></span></div>
-        <div className={styles.actions}>{pathname !== root && <Link prefetch={false} href={isProdPreview ? "/login?next=%2Fmerchant%2Fcampaigns%2Fnew" : root + "/campaigns/new"} className={styles.create}>Tạo chiến dịch <ArrowUpRight size={15} /></Link>}<Link href="/" className="profile-badge" aria-label="Về trang chủ">TL</Link></div>
+        <div className={styles.actions}>{pathname !== root && <Link prefetch={false} href={isProdPreview ? "/login?next=%2Fmerchant%2Fcampaigns%2Fnew" : root + "/campaigns/new"} className={styles.create}>Tạo chiến dịch <ArrowUpRight size={15} /></Link>}<span className="profile-badge" aria-hidden="true">TL</span></div>
       </header>
       <main id="main-content" tabIndex={-1} className={styles.content}>{children}</main>
     </div>

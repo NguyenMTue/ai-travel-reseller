@@ -14,15 +14,8 @@ import {
 } from "lucide-react";
 import { Button } from "@/src/components/ui/button";
 import { Input } from "@/src/components/ui/input";
+import { formatVndVN as formatVND } from "@/src/lib/format-vn";
 import type { AdminPartnerItem } from "@/src/lib/admin/admin-service";
-
-function formatVND(amount: number): string {
-  return new Intl.NumberFormat("vi-VN", {
-    style: "currency",
-    currency: "VND",
-    maximumFractionDigits: 0,
-  }).format(amount);
-}
 
 export function AdminPartnersManagement({
   initialPartners,

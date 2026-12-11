@@ -19,20 +19,12 @@ import {
   Check,
 } from "lucide-react";
 import { Button } from "@/src/components/ui/button";
-import { formatTimeVN } from "@/src/lib/format-vn";
+import { formatTimeVN, formatVndVN as formatVND } from "@/src/lib/format-vn";
 import type {
   AdminSystemOverview,
   AdminPayoutItem,
   AdminFlaggedOrder,
 } from "@/src/lib/admin/admin-service";
-
-function formatVND(amount: number): string {
-  return new Intl.NumberFormat("vi-VN", {
-    style: "currency",
-    currency: "VND",
-    maximumFractionDigits: 0,
-  }).format(amount);
-}
 
 export function AdminDashboard({
   overview,
