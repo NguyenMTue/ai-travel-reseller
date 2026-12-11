@@ -42,7 +42,7 @@ export type EmailDeliverySkippedReason =
 export type EmailDeliveryResult = {
   attempted: boolean;
   sent: boolean;
-  provider?: "resend" | "smtp";
+  provider?: "apps_script" | "resend" | "smtp";
   recipient: string | null;
   messageId?: string;
   skippedReason?: EmailDeliverySkippedReason;
@@ -353,6 +353,29 @@ async function generateQrPngBuffer(qrPayload: string): Promise<Buffer | undefine
   }
 }
 
+function extractSenderDisplayName(fromHeader: string): string {
+  const trimmed = fromHeader.trim();
+  const angleIdx = trimmed.indexOf("<");
+  if (angleIdx > 0) {
+    const rawName = trimmed
+      .slice(0, angleIdx)
+      .trim()
+      .replace(/^["']+|["']+$/g, "")
+      .trim();
+    if (rawName) return rawName;
+  }
+  return "TravelLink AI";
+}
+
+function isValidHttpsWebhookUrl(raw: string): boolean {
+  try {
+    const parsed = new URL(raw);
+    return parsed.protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
 function resolveSmtpConfig() {
   const user = process.env.SMTP_USER?.trim() || "";
   const pass = process.env.SMTP_PASS?.trim() || "";
@@ -396,16 +419,24 @@ export async function sendTicketConfirmationEmail(
   }
 
   const recipient = validation.normalizedEmail;
+  const gmailWebhookUrl = process.env.GMAIL_WEBHOOK_URL?.trim() || "";
+  const gmailWebhookSecret = process.env.GMAIL_WEBHOOK_SECRET?.trim() || "";
   const resendApiKey = process.env.RESEND_API_KEY?.trim() || "";
   const smtpConfig = resolveSmtpConfig();
 
-  if (!resendApiKey && !deps?.smtpSendFn && !smtpConfig) {
+  if (
+    !gmailWebhookUrl &&
+    !resendApiKey &&
+    !deps?.smtpSendFn &&
+    !smtpConfig
+  ) {
     return {
       attempted: false,
       sent: false,
       recipient,
       skippedReason: "provider_not_configured",
-      message: "Chưa cấu hình SMTP hoặc RESEND_API_KEY trên máy chủ.",
+      message:
+        "Chưa cấu hình GMAIL_WEBHOOK_URL, SMTP hoặc RESEND_API_KEY trên máy chủ.",
     };
   }
 
@@ -413,6 +444,96 @@ export async function sendTicketConfirmationEmail(
   const qrBuffer = await generateQrPngBuffer(payload.qrPayload);
   const safeCode =
     payload.ticketCode.replace(/[^a-z0-9_-]/gi, "") || "eticket";
+
+  if (gmailWebhookUrl) {
+    if (!isValidHttpsWebhookUrl(gmailWebhookUrl)) {
+      console.warn("[TICKET_EMAIL_APPS_SCRIPT_FAIL]", {
+        reason: "Invalid webhook URL (HTTPS required)",
+      });
+      return {
+        attempted: true,
+        sent: false,
+        provider: "apps_script",
+        recipient,
+        skippedReason: "send_failed",
+        message: "Không thể gửi email xác nhận lúc này.",
+      };
+    }
+
+    const fetchImpl = deps?.fetchImpl ?? fetch;
+    const senderName = extractSenderDisplayName(
+      process.env.EMAIL_FROM?.trim() || "",
+    );
+
+    try {
+      const response = await fetchImpl(gmailWebhookUrl, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        redirect: "follow",
+        signal: AbortSignal.timeout(10_000),
+        body: JSON.stringify({
+          secret: gmailWebhookSecret || undefined,
+          to: recipient,
+          subject,
+          html,
+          text,
+          senderName,
+          qrBase64: qrBuffer ? qrBuffer.toString("base64") : undefined,
+          qrFilename: `${safeCode}.png`,
+          qrContentId: QR_CONTENT_ID,
+        }),
+      });
+
+      const rawText = await response.text();
+      let body: Record<string, unknown> | null = null;
+      try {
+        body = JSON.parse(rawText) as Record<string, unknown>;
+      } catch {
+        body = null;
+      }
+
+      if (!response.ok || !body || body.ok !== true) {
+        console.warn("[TICKET_EMAIL_APPS_SCRIPT_FAIL]", {
+          status: response.status,
+          detail:
+            typeof body?.error === "string"
+              ? body.error
+              : "Unexpected response from Apps Script webhook",
+        });
+        return {
+          attempted: true,
+          sent: false,
+          provider: "apps_script",
+          recipient,
+          skippedReason: "send_failed",
+          message: "Không thể gửi email xác nhận lúc này.",
+        };
+      }
+
+      return {
+        attempted: true,
+        sent: true,
+        provider: "apps_script",
+        recipient,
+        messageId:
+          typeof body.messageId === "string" ? body.messageId : undefined,
+        message: `Đã gửi vé điện tử (E-Ticket) tới email ${recipient}.`,
+      };
+    } catch (err: unknown) {
+      console.warn(
+        "[TICKET_EMAIL_APPS_SCRIPT_ERROR]",
+        err instanceof Error ? err.message : "Network failure",
+      );
+      return {
+        attempted: true,
+        sent: false,
+        provider: "apps_script",
+        recipient,
+        skippedReason: "send_failed",
+        message: "Không thể gửi email xác nhận lúc này.",
+      };
+    }
+  }
 
   if (resendApiKey) {
     const fetchImpl = deps?.fetchImpl ?? fetch;

@@ -373,7 +373,7 @@ export function StorefrontCheckoutModal({ isOpen, onClose, data, initialPackage,
                 </div>
               ) : emailDelivery.skippedReason === "provider_not_configured" ? (
                 <div role="status" className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-left text-xs text-slate-700">
-                  Vé điện tử đã sẵn sàng lưu ngay bên dưới. Máy chủ chưa cấu hình SMTP/Resend nên chưa gửi email tự động.
+                  Vé điện tử đã sẵn sàng để lưu ở trên. Máy chủ chưa cấu hình dịch vụ gửi email (Apps Script / Resend / SMTP) nên chưa gửi email tự động.
                 </div>
               ) : (
                 <div role="status" className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-left text-xs text-amber-900">

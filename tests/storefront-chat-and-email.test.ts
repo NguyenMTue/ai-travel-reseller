@@ -244,6 +244,8 @@ test("sendTicketConfirmationEmail handles unconfigured providers, Resend, SMTP, 
 
   await withEnv(
     {
+      GMAIL_WEBHOOK_URL: undefined,
+      GMAIL_WEBHOOK_SECRET: undefined,
       RESEND_API_KEY: undefined,
       SMTP_USER: undefined,
       SMTP_PASS: undefined,
@@ -282,6 +284,8 @@ test("sendTicketConfirmationEmail handles unconfigured providers, Resend, SMTP, 
   let capturedResendBody: Record<string, unknown> | null = null;
   await withEnv(
     {
+      GMAIL_WEBHOOK_URL: undefined,
+      GMAIL_WEBHOOK_SECRET: undefined,
       RESEND_API_KEY: "re_test_key",
       EMAIL_FROM: "TravelLink <tickets@travellink.vn>",
     },
@@ -311,7 +315,13 @@ test("sendTicketConfirmationEmail handles unconfigured providers, Resend, SMTP, 
 
   // SMTP transport callback success
   let capturedQrSize = 0;
-  await withEnv({ RESEND_API_KEY: undefined }, async () => {
+  await withEnv(
+    {
+      GMAIL_WEBHOOK_URL: undefined,
+      GMAIL_WEBHOOK_SECRET: undefined,
+      RESEND_API_KEY: undefined,
+    },
+    async () => {
     const sent = await sendTicketConfirmationEmail(basePayload, {
       verifyMx: false,
       smtpSendFn: async (mail) => {
@@ -325,6 +335,89 @@ test("sendTicketConfirmationEmail handles unconfigured providers, Resend, SMTP, 
     assert.equal(sent.messageId, "smtp_msg_1");
     assert.ok(capturedQrSize > 100);
   });
+
+  // Google Apps Script success & priority over RESEND_API_KEY
+  let capturedWebhookUrl = "";
+  let capturedWebhookBody: Record<string, unknown> | null = null;
+  await withEnv(
+    {
+      GMAIL_WEBHOOK_URL: "https://script.google.com/macros/s/test-deploy/exec",
+      GMAIL_WEBHOOK_SECRET: "top_secret_123",
+      RESEND_API_KEY: "re_test_key",
+      EMAIL_FROM: '"TravelLink AI" <jjack97.3823@gmail.com>',
+    },
+    async () => {
+      const sent = await sendTicketConfirmationEmail(basePayload, {
+        verifyMx: false,
+        fetchImpl: (async (url, init) => {
+          capturedWebhookUrl = String(url);
+          capturedWebhookBody = JSON.parse(String(init?.body || "{}"));
+          return new Response(
+            JSON.stringify({ ok: true, messageId: "gas_msg_1" }),
+            { status: 200 },
+          );
+        }) as typeof fetch,
+      });
+      assert.equal(sent.attempted, true);
+      assert.equal(sent.sent, true);
+      assert.equal(sent.provider, "apps_script");
+      assert.equal(sent.messageId, "gas_msg_1");
+      assert.equal(
+        capturedWebhookUrl,
+        "https://script.google.com/macros/s/test-deploy/exec",
+      );
+      assert.equal(capturedWebhookBody?.secret, "top_secret_123");
+      assert.equal(capturedWebhookBody?.to, "leminh@gmail.com");
+      assert.equal(capturedWebhookBody?.senderName, "TravelLink AI");
+      assert.equal(capturedWebhookBody?.qrContentId, "travellink-eticket-qr");
+      assert.ok(String(capturedWebhookBody?.qrBase64 || "").length > 20);
+    },
+  );
+
+  // Apps Script gracefully handles Google login HTML / error JSON / insecure URL
+  await withEnv(
+    {
+      GMAIL_WEBHOOK_URL: "https://script.google.com/macros/s/test-deploy/exec",
+      GMAIL_WEBHOOK_SECRET: "top_secret_123",
+    },
+    async () => {
+      const htmlLogin = await sendTicketConfirmationEmail(basePayload, {
+        verifyMx: false,
+        fetchImpl: (async () =>
+          new Response("<html>Sign in - Google Accounts</html>", {
+            status: 200,
+          })) as typeof fetch,
+      });
+      assert.equal(htmlLogin.attempted, true);
+      assert.equal(htmlLogin.sent, false);
+      assert.equal(htmlLogin.provider, "apps_script");
+      assert.equal(htmlLogin.skippedReason, "send_failed");
+
+      const rejected = await sendTicketConfirmationEmail(basePayload, {
+        verifyMx: false,
+        fetchImpl: (async () =>
+          new Response(JSON.stringify({ ok: false, error: "Unauthorized" }), {
+            status: 200,
+          })) as typeof fetch,
+      });
+      assert.equal(rejected.attempted, true);
+      assert.equal(rejected.sent, false);
+      assert.equal(rejected.skippedReason, "send_failed");
+    },
+  );
+
+  await withEnv(
+    { GMAIL_WEBHOOK_URL: "http://insecure.example.com/exec" },
+    async () => {
+      const insecure = await sendTicketConfirmationEmail(basePayload, {
+        verifyMx: false,
+      });
+      assert.equal(insecure.attempted, true);
+      assert.equal(insecure.sent, false);
+      assert.equal(insecure.provider, "apps_script");
+      assert.equal(insecure.skippedReason, "send_failed");
+    },
+  );
 });
 
 test("buildStorefrontChatKnowledge populates ticket prices, child fares, policies, and satisfies sales guardrails", () => {
