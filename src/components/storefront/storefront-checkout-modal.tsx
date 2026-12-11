@@ -21,8 +21,8 @@ type Props = {
   onPackageChange: (pkg: StorefrontPackage) => void; gateway?: CheckoutGateway;
 };
 type Prepared = { fingerprint: string; draft: BookingDraft; quote?: CheckoutQuote };
-const inputClass = "min-h-12 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-[16px]! text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#204e4c]";
-const buttonClass = "min-h-12 rounded-xl px-4 py-3 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#204e4c] disabled:cursor-wait disabled:opacity-50";
+const inputClass = "min-h-12 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-[16px]! text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2563eb]";
+const buttonClass = "min-h-12 rounded-xl px-4 py-3 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2563eb] disabled:cursor-wait disabled:opacity-50";
 
 export function StorefrontCheckoutModal({ isOpen, onClose, data, initialPackage, onPackageChange, gateway = demoCheckoutGateway }: Props) {
   const selected = initialPackage ?? data.product.packages[0];
@@ -221,14 +221,14 @@ export function StorefrontCheckoutModal({ isOpen, onClose, data, initialPackage,
         </div>
         <div className="overflow-y-auto overscroll-contain p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] sm:p-5">
           <ol aria-label="Tiến trình đặt vé" className="mb-5 flex flex-wrap gap-2 text-sm text-slate-600">
-            {[['form', 'Thông tin'], ['payment', 'VietQR'], ['success', 'E-Ticket']].map(([id, label]) => <li key={id} aria-current={currentStep === id ? "step" : undefined} className={currentStep === id ? "rounded-full bg-[#204e4c] px-3 py-2 font-semibold text-white" : "px-3 py-2"}>{label}</li>)}
+            {[['form', 'Thông tin'], ['payment', 'VietQR'], ['success', 'E-Ticket']].map(([id, label]) => <li key={id} aria-current={currentStep === id ? "step" : undefined} className={currentStep === id ? "rounded-full bg-[#2563eb] px-3 py-2 font-semibold text-white" : "px-3 py-2"}>{label}</li>)}
           </ol>
           {error && <p ref={errorSummary} tabIndex={-1} role="alert" className="mb-4 rounded-xl bg-rose-50 p-3 text-sm text-rose-800">{error}</p>}
           {currentStep === "form" && <form onSubmit={preparePayment} noValidate className="space-y-4">
             <fieldset disabled={busy} className="space-y-3">
               <legend className="mb-2 font-semibold">Gói vé tham quan</legend>
               <div role="group" aria-label="Chọn gói vé tham quan" className="space-y-3">
-              {data.product.packages.map(pkg => <button key={pkg.id} type="button" aria-pressed={selected?.id === pkg.id} onClick={() => onPackageChange(pkg)} className={"flex min-h-12 w-full items-center justify-between gap-3 rounded-xl border p-3 text-left text-sm " + (selected?.id === pkg.id ? "border-[#204e4c] bg-emerald-50" : "border-slate-200")}><div><span className="font-semibold">{pkg.name}</span><p className="mt-1 text-sm text-slate-600">{pkg.description}</p></div><strong className="shrink-0 text-[#bd6840]">{formatPrice(getStorefrontPrice(data, pkg).finalPrice)} ₫</strong></button>)}
+              {data.product.packages.map(pkg => <button key={pkg.id} type="button" aria-pressed={selected?.id === pkg.id} onClick={() => onPackageChange(pkg)} className={"flex min-h-12 w-full items-center justify-between gap-3 rounded-xl border p-3 text-left text-sm " + (selected?.id === pkg.id ? "border-[#2563eb] bg-blue-50" : "border-slate-200")}><div><span className="font-semibold">{pkg.name}</span><p className="mt-1 text-sm text-slate-600">{pkg.description}</p></div><strong className="shrink-0 text-[#c2410c]">{formatPrice(getStorefrontPrice(data, pkg).finalPrice)} ₫</strong></button>)}
               </div>
               <label className="block text-sm font-medium">Ngày tham quan<input aria-label="Ngày tham quan" type="date" required min={localDate()} value={travelDate} onChange={e => setTravelDate(e.target.value)} className={inputClass} /></label>
               <div className="grid grid-cols-2 gap-3">
@@ -269,7 +269,7 @@ export function StorefrontCheckoutModal({ isOpen, onClose, data, initialPackage,
                   data-testid="storefront-apply-voucher-btn"
                   onClick={() => void handleApplyVoucher()}
                   disabled={busy || voucherBusy}
-                  className={buttonClass + " shrink-0 border border-[#204e4c] bg-white text-[#204e4c] hover:bg-emerald-50"}
+                  className={buttonClass + " shrink-0 border border-[#2563eb] bg-white text-[#2563eb] hover:bg-blue-50"}
                 >
                   {voucherBusy ? "Đang kiểm tra…" : "Áp dụng"}
                 </button>
@@ -308,7 +308,7 @@ export function StorefrontCheckoutModal({ isOpen, onClose, data, initialPackage,
               <div className="flex flex-wrap justify-between gap-2 border-t border-slate-200 pt-2 font-bold"><span>Tổng tiền thanh toán:</span><strong>{Number.isFinite(totals.totalAmount) ? formatPrice(totals.totalAmount) : "—"} ₫</strong></div>
               <p className="text-xs text-slate-600">Đối tác sẽ xác nhận lại giá và thông tin chuyển khoản trước khi bạn thanh toán.</p>
             </div>
-            <button type="submit" disabled={busy} className={buttonClass + " w-full bg-[#204e4c] text-white"}>TIẾP TỤC THANH TOÁN VIETQR</button>
+            <button type="submit" disabled={busy} className={buttonClass + " w-full bg-[#2563eb] hover:bg-[#1d4ed8] text-white"}>TIẾP TỤC THANH TOÁN VIETQR</button>
           </form>}
           {currentStep === "payment" && prepared && <section aria-label="Thông tin thanh toán" className="space-y-4">
             <p className="break-all text-sm text-slate-600">{quote ? "Mã đơn hàng: " + quote.orderId : "Mã yêu cầu: " + prepared.draft.requestId}</p>
@@ -321,7 +321,7 @@ export function StorefrontCheckoutModal({ isOpen, onClose, data, initialPackage,
             </>}
             <div className="flex flex-wrap gap-2">
               <button type="button" disabled={busy} onClick={() => { setStep("form"); setError(""); }} className={buttonClass + " flex-1 border border-slate-300 text-slate-700"}>Quay lại sửa</button>
-              <button type="button" disabled={busy} onClick={quote ? checkPayment : () => preparePayment()} className={buttonClass + " flex-1 bg-[#bd6840] text-white"}>{quote ? "TÔI ĐÃ CHUYỂN KHOẢN • XUẤT VÉ" : "Thử tải lại thông tin thanh toán"}</button>
+              <button type="button" disabled={busy} onClick={quote ? checkPayment : () => preparePayment()} className={buttonClass + " flex-1 bg-gradient-to-r from-[#c2410c] to-[#ea580c] text-white"}>{quote ? "TÔI ĐÃ CHUYỂN KHOẢN • XUẤT VÉ" : "Thử tải lại thông tin thanh toán"}</button>
             </div>
           </section>}
           {currentStep === "success" && ticket && <section aria-label="E-Ticket đã xác nhận" className="space-y-4 text-center">
@@ -329,12 +329,12 @@ export function StorefrontCheckoutModal({ isOpen, onClose, data, initialPackage,
             <h3 className="text-lg font-bold">XÁC NHẬN ĐẶT VÉ THÀNH CÔNG!</h3>
             <p className="text-sm">Vé điện tử chính hãng (E-Ticket) do đối tác cấp cho đơn <strong>{ticket.orderId}</strong></p>
             {prepared?.draft.customerName && <p className="text-sm font-medium text-slate-700">{prepared.draft.customerName}</p>}
-            <p className="font-mono text-xl font-bold tracking-wider text-[#204e4c]">{ticket.code}</p>
+            <p className="font-mono text-xl font-bold tracking-wider text-[#2563eb]">{ticket.code}</p>
             {ticketImage ? (
               <div className="flex flex-col items-center">
                 <Image unoptimized src={ticketImage} width={256} height={256} alt="Mã QR vé điện tử" className="mx-auto max-w-full rounded-xl border border-slate-200 p-2" />
                 <span className="mt-1 font-mono text-xs font-bold text-slate-600">QUÉT TẠI CỔNG VÀO</span>
-                <button type="button" onClick={() => { const link = document.createElement("a"); link.href = ticketImage; link.download = ticket.code + ".png"; link.click(); }} className={buttonClass + " mt-3 inline-flex items-center bg-[#204e4c] text-white"}>Lưu mã vé</button>
+                <button type="button" onClick={() => { const link = document.createElement("a"); link.href = ticketImage; link.download = ticket.code + ".png"; link.click(); }} className={buttonClass + " mt-3 inline-flex items-center bg-[#2563eb] hover:bg-[#1d4ed8] text-white"}>Lưu mã vé</button>
               </div>
             ) : <p role="status">Đang tải mã vé…</p>}
             {data.tracking?.refCode && (

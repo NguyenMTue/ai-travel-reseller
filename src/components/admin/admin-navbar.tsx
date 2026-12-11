@@ -64,7 +64,7 @@ export function AdminNavbar({
   ];
 
   return (
-    <header className="bg-white border-b border-border sticky top-0 z-40 text-foreground shadow-xs">
+    <header className="bg-white/88 backdrop-blur-md border-b border-border sticky top-0 z-40 text-foreground shadow-xs">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex items-center justify-between h-16 gap-3">
           {/* Logo & Portal Badge */}
@@ -93,8 +93,8 @@ export function AdminNavbar({
                   href={item.href}
                   className={`inline-flex items-center gap-1.5 px-2.5 xl:px-3 py-1.5 rounded-xl text-xs xl:text-sm whitespace-nowrap shrink-0 transition-all border ${
                     item.active
-                      ? "bg-secondary text-primary font-semibold border-primary/20 shadow-xs"
-                      : "text-muted-foreground hover:text-foreground hover:bg-muted/70 border-transparent font-medium"
+                      ? "bg-blue-50 text-blue-700 font-semibold border-blue-200 shadow-xs"
+                      : "text-muted-foreground hover:text-foreground hover:bg-slate-100/80 border-transparent font-medium"
                   }`}
                 >
                   <Icon className={`w-4 h-4 shrink-0 ${item.active ? "text-primary" : "text-muted-foreground"}`} />

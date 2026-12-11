@@ -28,7 +28,7 @@ export function StorefrontTourContent({ data, selectedPackageId, onChoosePackage
       {/* 1. Điểm nổi bật (Highlights) */}
       <section className="bg-white rounded-2xl p-4 sm:p-6 border border-[#e2e8f0] shadow-xs">
         <h2 className="text-lg md:text-xl font-bold text-slate-900 flex items-center gap-2 mb-4">
-          <Sparkles className="w-5 h-5 text-[#bd6840]" />
+          <Sparkles className="w-5 h-5 text-[#ea580c]" />
           <span>Điểm nổi bật không thể bỏ lỡ</span>
         </h2>
         <ul className="grid sm:grid-cols-2 gap-3">
@@ -48,7 +48,7 @@ export function StorefrontTourContent({ data, selectedPackageId, onChoosePackage
       <section aria-label="Các gói vé" className="bg-white rounded-2xl p-4 sm:p-6 border border-[#e2e8f0] shadow-xs">
         <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
           <h2 className="text-lg md:text-xl font-bold text-slate-900 flex items-center gap-2">
-            <Compass className="w-5 h-5 text-[#204e4c]" />
+            <Compass className="w-5 h-5 text-[#2563eb]" />
             <span>Các lựa chọn gói vé & Combo ưu đãi</span>
           </h2>
           <span className="text-sm text-slate-500">Bấm để chọn gói vé mong muốn</span>
@@ -58,7 +58,7 @@ export function StorefrontTourContent({ data, selectedPackageId, onChoosePackage
           {product.packages.map(pkg => (
             <button key={pkg.id} type="button" aria-pressed={selectedPackageId === pkg.id}
               onClick={() => onChoosePackage(pkg)}
-              className={"min-h-12 max-w-full rounded-2xl border px-4 py-3 text-left text-sm font-semibold leading-relaxed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#204e4c] " + (selectedPackageId === pkg.id ? "border-[#204e4c] bg-[#204e4c] text-white" : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50")}>
+              className={"min-h-12 max-w-full rounded-2xl border px-4 py-3 text-left text-sm font-semibold leading-relaxed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2563eb] " + (selectedPackageId === pkg.id ? "border-[#2563eb] bg-[#2563eb] text-white" : "border-slate-300 bg-white text-slate-700 hover:bg-blue-50/50")}>
               {pkg.name}
             </button>
           ))}
@@ -69,8 +69,8 @@ export function StorefrontTourContent({ data, selectedPackageId, onChoosePackage
               key={pkg.id}
               className={`p-4 sm:p-5 rounded-xl border-2 transition-all flex flex-col md:flex-row md:items-center justify-between gap-4 ${
                 selectedPackageId === pkg.id
-                  ? "border-[#204e4c] bg-emerald-50/20 shadow-sm"
-                  : "border-slate-200 hover:border-slate-300 bg-white"
+                  ? "border-[#2563eb] bg-blue-50/40 shadow-sm"
+                  : "border-slate-200 hover:border-blue-200 bg-white"
               }`}
             >
               <div className="flex-1">
@@ -84,7 +84,7 @@ export function StorefrontTourContent({ data, selectedPackageId, onChoosePackage
                     </span>
                   )}
                   {pkg.isPopular && (
-                    <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-[#204e4c] text-white">
+                    <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-[#2563eb] text-white">
                       Gói được khuyên dùng nhất
                     </span>
                   )}
@@ -97,7 +97,7 @@ export function StorefrontTourContent({ data, selectedPackageId, onChoosePackage
                 <div className="grid sm:grid-cols-2 gap-1.5">
                   {pkg.inclusions.map((inc, i) => (
                     <div key={i} className="flex items-center gap-1.5 text-sm text-slate-600">
-                      <span className="w-1.5 h-1.5 rounded-full bg-[#204e4c] shrink-0" />
+                      <span className="w-1.5 h-1.5 rounded-full bg-[#2563eb] shrink-0" />
                       <span>{inc}</span>
                     </div>
                   ))}
@@ -107,10 +107,10 @@ export function StorefrontTourContent({ data, selectedPackageId, onChoosePackage
               {/* Price & Selection Button */}
               <div className="shrink-0 flex md:flex-col items-center md:items-end justify-between border-t md:border-t-0 pt-3 md:pt-0 border-slate-100">
                 <div className="text-left md:text-right">
-                  <span className="text-xs text-slate-400 line-through">
+                  <span className="text-xs text-slate-400 line-through tabular-nums">
                     {formatPrice(pkg.originalPrice)} ₫
                   </span>
-                  <div className="text-xl md:text-2xl font-extrabold text-[#bd6840]">
+                  <div className="text-xl md:text-2xl font-extrabold text-[#c2410c] tabular-nums">
                     {formatPrice(getStorefrontPrice(data, pkg).finalPrice)} ₫
                   </div>
                 </div>
@@ -118,7 +118,7 @@ export function StorefrontTourContent({ data, selectedPackageId, onChoosePackage
                 <button
                   type="button"
                   onClick={() => onSelectPackage(pkg)}
-                  className="min-h-12 mt-2 bg-[#204e4c] hover:bg-[#183d3b] text-white text-sm font-bold px-4 py-2.5 rounded-lg transition-colors flex items-center gap-1.5 shadow-xs cursor-pointer"
+                  className="min-h-12 mt-2 bg-[#2563eb] hover:bg-[#1d4ed8] text-white text-sm font-bold px-4 py-2.5 rounded-lg transition-colors flex items-center gap-1.5 shadow-xs cursor-pointer"
                 >
                   <span>Chọn gói này</span>
                   <ArrowRight className="w-3.5 h-3.5" />
@@ -162,15 +162,15 @@ export function StorefrontTourContent({ data, selectedPackageId, onChoosePackage
       {/* 4. Lịch trình tham quan gợi ý (Itinerary) */}
       <section className="bg-white rounded-2xl p-4 sm:p-6 border border-[#e2e8f0] shadow-xs">
         <h2 className="text-lg md:text-xl font-bold text-slate-900 flex items-center gap-2 mb-4">
-          <CalendarDays className="w-5 h-5 text-[#204e4c]" />
+          <CalendarDays className="w-5 h-5 text-[#2563eb]" />
           <span>Lịch trình trải nghiệm gợi ý</span>
         </h2>
 
-        <ol className="relative pl-6 border-l-2 border-[#204e4c]/20 space-y-6">
+        <ol className="relative pl-6 border-l-2 border-[#2563eb]/20 space-y-6">
           {product.itinerary.map((item, i) => (
             <li key={i} className="relative">
               {/* Dot */}
-              <div className="absolute -left-[31px] top-1 w-3.5 h-3.5 rounded-full border-2 border-white bg-[#204e4c] ring-2 ring-[#204e4c]/20" />
+              <div className="absolute -left-[31px] top-1 w-3.5 h-3.5 rounded-full border-2 border-white bg-[#2563eb] ring-2 ring-[#2563eb]/20" />
               <div>
                 <span className="inline-block bg-slate-100 text-slate-700 text-[11px] font-bold px-2 py-0.5 rounded-md mb-1">
                   {item.time} {item.location ? `• ${item.location}` : ""}
@@ -223,7 +223,7 @@ export function StorefrontTourContent({ data, selectedPackageId, onChoosePackage
       {/* 6. Chính sách & Hướng dẫn sử dụng vé điện tử */}
       <section className="bg-slate-50 rounded-2xl p-4 sm:p-6 border border-slate-200/80 shadow-xs space-y-4">
         <h3 className="font-bold text-slate-900 text-base flex items-center gap-2">
-          <Info className="w-4 h-4 text-[#204e4c]" />
+          <Info className="w-4 h-4 text-[#2563eb]" />
           <span>Chính sách hoàn hủy & Hướng dẫn vào cổng</span>
         </h3>
 

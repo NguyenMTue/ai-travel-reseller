@@ -3,7 +3,7 @@
 import { useId, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { MapPin, RefreshCw, Search, SlidersHorizontal, Users } from "lucide-react";
+import { MapPin, RefreshCw, Search, SlidersHorizontal, Users, Video } from "lucide-react";
 
 import { Button } from "@/src/components/ui/button";
 import { Input } from "@/src/components/ui/input";
@@ -38,19 +38,19 @@ function CampaignCard({ campaign, detailBasePath }: { campaign: CampaignFeedItem
   return (
     <article
       data-testid="campaign-card"
-      className="flex min-w-0 flex-col overflow-hidden rounded-xl border border-border bg-white"
+      className="flex min-w-0 flex-col overflow-hidden rounded-2xl border border-border bg-white shadow-xs transition-all duration-200 hover:-translate-y-0.5 hover:border-blue-200 hover:shadow-lg"
     >
       <div className="flex flex-1 flex-col p-5 sm:p-6">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
           <p className="flex text-xs text-muted-foreground">
-            <span className="min-w-0 break-words rounded-md bg-muted px-3 py-1.5">
+            <span className="min-w-0 break-words rounded-lg bg-slate-100 px-3 py-1.5 font-medium text-slate-700">
               {campaign.category?.trim() ? campaign.category : "Chưa có danh mục"}
             </span>
           </p>
           {campaign.hasVideo && (
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-violet-100 px-3 py-1 text-xs font-semibold text-violet-800 border border-violet-200">
-              <span className="h-2 w-2 rounded-full bg-violet-600 animate-pulse" />
-              🎬 Có Video AI (9:16)
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-700 border border-blue-200">
+              <Video size={13} aria-hidden="true" className="text-blue-600" />
+              Có Video AI (9:16)
             </span>
           )}
         </div>
@@ -91,8 +91,8 @@ function CampaignCard({ campaign, detailBasePath }: { campaign: CampaignFeedItem
         )}
         <dl className="mt-6 border-t border-border pt-5">
           <div>
-            <dt className="text-xs text-muted-foreground">Hoa hồng</dt>
-            <dd className="mt-1 break-words text-2xl font-semibold tracking-tight text-primary">
+            <dt className="text-xs font-medium text-muted-foreground">Hoa hồng</dt>
+            <dd className="mt-1 break-words text-2xl font-bold tracking-tight text-primary tabular-nums">
               {formatCommission(campaign.commissionRate)}
             </dd>
           </div>
@@ -117,7 +117,7 @@ function CampaignCard({ campaign, detailBasePath }: { campaign: CampaignFeedItem
           </Link>
         </Button>
         {campaign.hasVideo && (
-          <Button asChild size="sm" variant="default" className="bg-violet-600 hover:bg-violet-700 text-white">
+          <Button asChild size="sm" variant="default">
             <Link
               prefetch={false}
               href={`${detailBasePath}/${encodeURIComponent(campaign.id)}#reseller-content-kit`}
@@ -158,18 +158,19 @@ export function CampaignFeed({ campaigns, detailBasePath = "/reseller/campaigns"
       </div>
 
       {/* Thông báo hướng dẫn vị trí xem Video AI và Content Kit đã được Merchant phê duyệt */}
-      <div className="mb-6 rounded-xl border border-violet-200 bg-gradient-to-r from-violet-50 to-indigo-50 p-4 sm:p-5 text-violet-950">
+      <div className="mb-6 rounded-2xl border border-blue-200 bg-gradient-to-r from-blue-50 via-sky-50 to-orange-50/40 p-4 sm:p-5 text-slate-900 shadow-xs">
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
           <div className="space-y-1">
-            <h3 className="font-semibold text-base flex items-center gap-2 text-violet-900">
-              <span className="text-lg">🎬</span> Hướng dẫn kiểm tra Video AI & Nội dung đã phê duyệt
+            <h3 className="font-semibold text-base flex items-center gap-2 text-blue-950">
+              <Video size={18} className="text-blue-600 shrink-0" aria-hidden="true" />
+              Hướng dẫn kiểm tra Video AI &amp; Nội dung đã phê duyệt
             </h3>
-            <p className="text-xs sm:text-sm text-violet-800 leading-relaxed">
+            <p className="text-xs sm:text-sm text-slate-700 leading-relaxed">
               Các nội dung được Doanh nghiệp phê duyệt tại trang <strong>Merchant Contents</strong> sẽ lập tức xuất hiện trong mục <strong>Content Kit</strong> khi bạn bấm <strong>Xem chi tiết</strong> của chiến dịch tương ứng, hoặc xem toàn bộ video tại <strong>Thư viện Media</strong>.
             </p>
           </div>
           <div className="flex items-center gap-2 shrink-0">
-            <Button asChild size="sm" className="bg-violet-600 hover:bg-violet-700 text-white font-medium shadow-sm">
+            <Button asChild size="sm">
               <Link href={detailBasePath.startsWith("/preview") ? "/preview/reseller/library" : "/reseller/library"}>
                 Xem Thư viện Media ↗
               </Link>

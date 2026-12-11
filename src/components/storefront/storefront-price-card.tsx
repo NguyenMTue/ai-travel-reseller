@@ -45,14 +45,14 @@ export function StorefrontPriceCard({ data, price, onOpenBooking }: StorefrontPr
   );
 
   return (
-    <aside aria-label="Giá vé đã chọn" className="bg-white rounded-2xl border border-[#e2e8f0] p-5 md:p-6 shadow-sm lg:sticky lg:top-40 flex flex-col gap-4">
+    <aside aria-label="Giá vé đã chọn" className="bg-white rounded-2xl border border-slate-200 p-5 md:p-6 shadow-md lg:sticky lg:top-28 flex flex-col gap-4">
       {/* Category & Location Badges */}
       <div className="flex flex-wrap items-center gap-2">
-        <span className="bg-slate-100 text-slate-700 text-xs font-semibold px-2.5 py-1 rounded-md">
+        <span className="bg-blue-50 text-blue-700 border border-blue-200 text-xs font-semibold px-2.5 py-1 rounded-md">
           {product.category}
         </span>
-        <span className="inline-flex items-center gap-1 text-slate-500 text-xs font-medium">
-          <MapPin className="w-3.5 h-3.5 text-[#bd6840]" />
+        <span className="inline-flex items-center gap-1 text-slate-600 text-xs font-medium">
+          <MapPin className="w-3.5 h-3.5 text-[#ea580c]" />
           {product.location}
         </span>
       </div>
@@ -104,16 +104,16 @@ export function StorefrontPriceCard({ data, price, onOpenBooking }: StorefrontPr
         </div>
       </div>
 
-      {price.packageName && <p className="text-sm font-medium text-[#204e4c]">Gói đang chọn: {price.packageName}</p>}
+      {price.packageName && <p className="text-sm font-semibold text-[#1d4ed8]">Gói đang chọn: {price.packageName}</p>}
       {price.hasReferralDiscount && <p className="text-sm text-slate-600">Giá bán: {formatPrice(price.salePrice)} ₫ · Đã áp dụng ưu đãi đối tác</p>}
       {/* Price Presentation */}
       <div className="flex items-baseline justify-between pt-1">
         <div>
-          <span className="text-xs text-slate-400 line-through mr-2">
+          <span className="text-xs text-slate-400 line-through mr-2 tabular-nums">
             {formatPrice(price.originalPrice)} ₫
           </span>
           <div className="flex items-baseline gap-1.5">
-            <span data-testid="price-card-amount" className="text-2xl md:text-3xl font-extrabold text-[#bd6840]">
+            <span data-testid="price-card-amount" className="text-2xl md:text-3xl font-extrabold text-[#c2410c] tabular-nums">
               {formatPrice(price.finalPrice)} ₫
             </span>
             <span className="text-xs text-slate-500">/ người</span>
@@ -126,7 +126,7 @@ export function StorefrontPriceCard({ data, price, onOpenBooking }: StorefrontPr
       </div>
 
       {/* Urgency indicator */}
-      <p className="text-[12px] text-amber-700 font-medium bg-amber-50/80 px-3 py-1.5 rounded-lg border border-amber-200 flex items-center gap-1.5">
+      <p className="text-[12px] text-amber-800 font-medium bg-amber-50/90 px-3 py-1.5 rounded-lg border border-amber-200 flex items-center gap-1.5">
         <Zap className="w-3.5 h-3.5 text-amber-600 fill-amber-600 shrink-0" />
         Chỉ còn <strong>{product.remainingToday} vé</strong> ưu đãi mức giá này trong hôm nay!
       </p>
@@ -135,7 +135,7 @@ export function StorefrontPriceCard({ data, price, onOpenBooking }: StorefrontPr
       <button
         type="button"
         onClick={onOpenBooking}
-        className="min-h-12 w-full bg-gradient-to-r from-[#bd6840] to-[#d97746] hover:from-[#a85934] hover:to-[#bd6840] text-white font-bold text-base py-3.5 px-6 rounded-xl shadow-md hover:shadow-lg transition-all flex items-center justify-center gap-2 group cursor-pointer"
+        className="min-h-12 w-full bg-gradient-to-r from-[#c2410c] to-[#ea580c] hover:from-[#9a3412] hover:to-[#c2410c] text-white font-bold text-base py-3.5 px-6 rounded-xl shadow-md hover:shadow-lg transition-all flex items-center justify-center gap-2 group cursor-pointer"
       >
         <span>ĐẶT VÉ NGAY • QUÉT MÃ VÀO CỔNG</span>
         <ArrowRight className="w-4 h-4 transition-transform group-hover:translate-x-1" />
@@ -144,7 +144,7 @@ export function StorefrontPriceCard({ data, price, onOpenBooking }: StorefrontPr
       {/* Trust & Guarantee Highlights */}
       <div className="grid grid-cols-2 gap-2.5 pt-2 border-t border-slate-100 text-[11px] text-slate-600">
         <div className="flex items-center gap-1.5">
-          <QrCode className="w-3.5 h-3.5 text-[#204e4c] shrink-0" />
+          <QrCode className="w-3.5 h-3.5 text-[#2563eb] shrink-0" />
           <span>Vé QR vào thẳng cổng</span>
         </div>
         <div className="flex items-center gap-1.5">

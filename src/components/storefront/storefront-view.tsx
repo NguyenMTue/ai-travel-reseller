@@ -37,7 +37,7 @@ export function StorefrontView({ data, checkoutGateway }: StorefrontViewProps) {
   };
 
   return (
-    <div className="min-h-screen bg-[#faf9f5] text-slate-800 flex flex-col font-sans pb-[calc(8rem+env(safe-area-inset-bottom))] md:pb-12">
+    <div className="min-h-screen bg-[#f8fafc] text-slate-800 flex flex-col font-sans pb-[calc(8rem+env(safe-area-inset-bottom))] md:pb-12">
       {/* 1. Header Thương hiệu Doanh nghiệp */}
       <StorefrontHeader merchant={data.merchant} tracking={data.tracking} />
 
@@ -48,7 +48,7 @@ export function StorefrontView({ data, checkoutGateway }: StorefrontViewProps) {
           <div className="min-w-0 lg:col-span-7 xl:col-span-8 flex flex-col gap-6">
             <div className="flex min-w-0 flex-col gap-4">
               <div>
-                <p className="mb-2 text-sm font-medium text-[#436560]">{data.product.location}</p>
+                <p className="mb-2 text-sm font-semibold text-blue-700">{data.product.location}</p>
                 <h1 className="break-words text-2xl font-bold leading-tight text-slate-900 sm:text-3xl">{data.product.name}</h1>
               </div>
               <StorefrontReferralCard tracking={data.tracking} />
@@ -115,7 +115,7 @@ export function StorefrontView({ data, checkoutGateway }: StorefrontViewProps) {
         <div className="max-w-6xl mx-auto px-4 grid sm:grid-cols-2 md:grid-cols-3 gap-6">
           <div>
             <div className="flex items-center gap-2 mb-2">
-              <div className="w-6 h-6 rounded bg-[#204e4c] text-white font-bold text-xs flex items-center justify-center">
+              <div className="w-6 h-6 rounded bg-[#2563eb] text-white font-bold text-xs flex items-center justify-center">
                 {data.merchant.name.charAt(0)}
               </div>
               <span className="font-bold text-slate-800 text-sm">
@@ -131,15 +131,15 @@ export function StorefrontView({ data, checkoutGateway }: StorefrontViewProps) {
             <h4 className="font-bold text-slate-800 mb-2">Thông tin liên hệ & Hỗ trợ</h4>
             <ul className="space-y-1.5 text-slate-600">
               <li className="flex items-center gap-2">
-                <PhoneCall className="w-3.5 h-3.5 text-[#204e4c]" />
+                <PhoneCall className="w-3.5 h-3.5 text-[#2563eb]" />
                 <span>Hotline: <strong>{data.merchant.hotline}</strong></span>
               </li>
               <li className="flex items-center gap-2">
-                <Mail className="w-3.5 h-3.5 text-[#204e4c]" />
+                <Mail className="w-3.5 h-3.5 text-[#2563eb]" />
                 <span>Email: {data.merchant.supportEmail}</span>
               </li>
               <li className="flex items-start gap-2">
-                <MapPin className="w-3.5 h-3.5 text-[#204e4c] shrink-0 mt-0.5" />
+                <MapPin className="w-3.5 h-3.5 text-[#2563eb] shrink-0 mt-0.5" />
                 <span>{data.merchant.address}</span>
               </li>
             </ul>

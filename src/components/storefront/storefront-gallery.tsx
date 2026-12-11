@@ -40,7 +40,7 @@ export function StorefrontGallery({ images, videoUrl, title }: StorefrontGallery
               onClick={() => setActiveTab("video")}
               className={`shrink-0 min-h-12 flex items-center gap-2 px-3 py-1.5 rounded-lg text-sm font-semibold transition-all ${
                 activeTab === "video"
-                  ? "bg-[#204e4c] text-white shadow-xs"
+                  ? "bg-[#2563eb] text-white shadow-xs"
                   : "text-slate-600 hover:text-slate-900 hover:bg-slate-200/60"
               }`}
             >
@@ -57,7 +57,7 @@ export function StorefrontGallery({ images, videoUrl, title }: StorefrontGallery
             onClick={() => setActiveTab("photos")}
             className={`shrink-0 min-h-12 flex items-center gap-2 px-3 py-1.5 rounded-lg text-sm font-semibold transition-all ${
               activeTab === "photos"
-                ? "bg-[#204e4c] text-white shadow-xs"
+                ? "bg-[#2563eb] text-white shadow-xs"
                 : "text-slate-600 hover:text-slate-900 hover:bg-slate-200/60"
             }`}
           >
@@ -145,7 +145,7 @@ export function StorefrontGallery({ images, videoUrl, title }: StorefrontGallery
             }}
             className={`relative shrink-0 w-20 h-14 rounded-lg overflow-hidden border-2 transition-all ${
               activeTab === "photos" && activeImageIndex === idx
-                ? "border-[#204e4c] ring-2 ring-[#204e4c]/20 scale-102"
+                ? "border-[#2563eb] ring-2 ring-[#2563eb]/20 scale-102"
                 : "border-transparent opacity-70 hover:opacity-100"
             }`}
           >
@@ -159,7 +159,7 @@ export function StorefrontGallery({ images, videoUrl, title }: StorefrontGallery
             onClick={() => setActiveTab("video")}
             className={`relative shrink-0 w-20 h-14 rounded-lg overflow-hidden border-2 flex flex-col items-center justify-center bg-slate-900 text-white text-[11px] font-semibold transition-all ${
               activeTab === "video"
-                ? "border-[#bd6840] ring-2 ring-[#bd6840]/20"
+                ? "border-[#ea580c] ring-2 ring-[#ea580c]/20"
                 : "border-transparent opacity-80 hover:opacity-100"
             }`}
           >

@@ -61,12 +61,12 @@
 .btnLoading { opacity: 0.6; cursor: wait; }
 
 .campaignBtn { display: inline-flex; align-items: center; gap: 4px; min-height: 36px; padding: 6px 12px; border-radius: 6px; font-size: 12px; font-weight: 500; background: var(--secondary); color: var(--foreground); border: 1px solid var(--border); text-decoration: none; transition: background 0.15s; }
-.campaignBtn:hover { background: #d7e6dc; border-color: var(--primary); }
+.campaignBtn:hover { background: var(--secondary-hover); border-color: var(--primary); }
 
 .detailToggleBtn { display: inline-flex; align-items: center; gap: 4px; min-height: 36px; padding: 6px 12px; border-radius: 6px; font-size: 12px; font-weight: 500; background: var(--white); color: var(--primary); border: 1px solid var(--border); cursor: pointer; transition: all 0.15s; }
 .detailToggleBtn:hover { background: var(--secondary); border-color: var(--primary); }
 
-.detailRow td { background: #f8faf9; padding: 0; border-bottom: 1px solid var(--border); }
+.detailRow td { background: #f8fafc; padding: 0; border-bottom: 1px solid var(--border); }
 .detailPanel { padding: 18px 22px; display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1.7fr); gap: 20px; border-top: 1px dashed var(--border); }
 .detailMain h4 { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted-foreground); margin: 0 0 8px; }
 .detailMain p { margin: 0; font-size: 13px; line-height: 1.65; color: var(--foreground); white-space: pre-wrap; }

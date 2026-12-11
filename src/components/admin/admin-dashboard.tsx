@@ -119,11 +119,11 @@ export function AdminDashboard({
     <div className="space-y-8">
       {/* Top Banner Alert Message */}
       {message && (
-        <div className="p-4 rounded-xl bg-blue-500/10 border border-blue-500/30 text-blue-300 flex items-center justify-between animate-in fade-in">
-          <span>{message}</span>
+        <div className="p-4 rounded-xl bg-blue-50 border border-blue-200 text-blue-900 flex items-center justify-between shadow-xs animate-in fade-in">
+          <span className="text-sm font-medium">{message}</span>
           <button
             onClick={() => setMessage(null)}
-            className="text-xs underline text-blue-400 hover:text-blue-200"
+            className="text-xs underline text-blue-700 hover:text-blue-900 font-semibold cursor-pointer"
           >
             Đóng
           </button>
@@ -146,11 +146,11 @@ export function AdminDashboard({
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           {/* GMV */}
-          <div className="bg-white border border-border rounded-2xl p-5 shadow-xs hover:border-primary/40 hover:shadow-sm transition-all">
+          <div className="bg-white border border-border rounded-2xl p-5 shadow-xs hover:border-blue-300 hover:shadow-md transition-all">
             <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
               Tổng Doanh Số GMV
             </span>
-            <div className="text-2xl font-black text-foreground mt-2">
+            <div className="text-2xl font-black text-foreground mt-2 tabular-nums">
               {formatVND(overview.financials.total_gmv)}
             </div>
             <div className="mt-2 text-xs text-emerald-700 flex items-center gap-1 font-medium">
@@ -159,11 +159,11 @@ export function AdminDashboard({
           </div>
 
           {/* Commissions Paid */}
-          <div className="bg-white border border-border rounded-2xl p-5 shadow-xs hover:border-primary/40 hover:shadow-sm transition-all">
+          <div className="bg-white border border-border rounded-2xl p-5 shadow-xs hover:border-blue-300 hover:shadow-md transition-all">
             <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
               Hoa Hồng Đã Chi Trả
             </span>
-            <div className="text-2xl font-black text-emerald-700 mt-2">
+            <div className="text-2xl font-black text-emerald-700 mt-2 tabular-nums">
               {formatVND(overview.financials.commissions_paid)}
             </div>
             <div className="mt-2 text-xs text-muted-foreground flex items-center gap-1">
@@ -173,11 +173,11 @@ export function AdminDashboard({
           </div>
 
           {/* Confirmed Balance */}
-          <div className="bg-white border border-border rounded-2xl p-5 shadow-xs hover:border-primary/40 hover:shadow-sm transition-all">
+          <div className="bg-white border border-border rounded-2xl p-5 shadow-xs hover:border-blue-300 hover:shadow-md transition-all">
             <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
               Hoa Hồng Khả Dụng Ví
             </span>
-            <div className="text-2xl font-black text-amber-700 mt-2">
+            <div className="text-2xl font-black text-amber-700 mt-2 tabular-nums">
               {formatVND(overview.financials.commissions_confirmed)}
             </div>
             <div className="mt-2 text-xs text-muted-foreground flex items-center gap-1">
@@ -187,7 +187,7 @@ export function AdminDashboard({
           </div>
 
           {/* Pending Payouts */}
-          <div className="bg-white border border-border rounded-2xl p-5 shadow-xs hover:border-primary/40 hover:shadow-sm transition-all">
+          <div className="bg-white border border-border rounded-2xl p-5 shadow-xs hover:border-blue-300 hover:shadow-md transition-all">
             <div className="flex items-center justify-between">
               <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
                 Yêu Cầu Rút Chờ Duyệt
@@ -198,7 +198,7 @@ export function AdminDashboard({
                 </span>
               )}
             </div>
-            <div className="text-2xl font-black text-rose-700 mt-2">
+            <div className="text-2xl font-black text-rose-700 mt-2 tabular-nums">
               {formatVND(overview.financials.pending_payouts_amount)}
             </div>
             <div className="mt-2 text-xs text-muted-foreground">

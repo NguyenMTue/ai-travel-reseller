@@ -169,18 +169,19 @@ export function WalletDashboard({
               type="button"
               onClick={() => setIsPayoutOpen(true)}
               style={{
-                background: "#0284c7",
+                background: "var(--accent-strong)",
                 color: "#ffffff",
                 border: "none",
-                borderRadius: "8px",
-                padding: "8px 14px",
+                borderRadius: "10px",
+                padding: "9px 15px",
                 fontSize: "13px",
                 fontWeight: 600,
                 cursor: "pointer",
                 display: "inline-flex",
                 alignItems: "center",
                 gap: "6px",
-                transition: "background 0.2s",
+                boxShadow: "0 2px 8px rgba(194, 65, 12, 0.24)",
+                transition: "all 0.2s ease",
               }}
               aria-label="Rút tiền hoa hồng"
             >

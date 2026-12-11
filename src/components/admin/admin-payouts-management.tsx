@@ -294,7 +294,7 @@ export function AdminPayoutsManagement({
                     </td>
 
                     {/* Amount */}
-                    <td className="py-3.5 px-4 font-mono font-bold text-base text-rose-700">
+                    <td className="py-3.5 px-4 font-mono font-bold text-base text-rose-700 tabular-nums">
                       {formatVND(item.amount)}
                     </td>
 
@@ -394,7 +394,7 @@ export function AdminPayoutsManagement({
 
       {/* Approve / Reject Modal Dialog */}
       {actionModal && selectedPayout && (
-        <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4 backdrop-blur-xs animate-in fade-in">
+        <div className="fixed inset-0 z-50 bg-slate-900/55 flex items-center justify-center p-4 backdrop-blur-xs animate-in fade-in">
           <div className="bg-white border border-border rounded-2xl max-w-lg w-full p-6 text-foreground shadow-2xl space-y-5">
             <div className="flex items-center justify-between border-b border-border pb-3">
               <h3 className="text-lg font-bold flex items-center gap-2">

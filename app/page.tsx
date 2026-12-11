@@ -35,7 +35,7 @@ export default function Home() {
               lưới cộng tác viên và trợ lý bán hàng AI.
             </p>
             <div className="hero-buttons">
-              <Button asChild>
+              <Button asChild variant="accent">
                 <Link href="/register">
                   Tôi là doanh nghiệp <ArrowUpRight />
                 </Link>
@@ -74,6 +74,20 @@ export default function Home() {
               Local stories.
               <br />
               <em>Wider horizons.</em>
+            </div>
+            <div className="hero-saas-metrics" aria-label="Điểm nổi bật nền tảng">
+              <div className="hero-saas-stat">
+                <strong>AI Content</strong>
+                <span>Kịch bản &amp; Video 9:16</span>
+              </div>
+              <div className="hero-saas-stat">
+                <strong>VietQR Live</strong>
+                <span>Đặt vé &amp; đối soát nhanh</span>
+              </div>
+              <div className="hero-saas-stat">
+                <strong>100% Minh bạch</strong>
+                <span>Tracking &amp; ví hoa hồng</span>
+              </div>
             </div>
             <div className="floating-note">
               <span className="note-icon">
@@ -140,7 +154,9 @@ export default function Home() {
             ].map((s, i) => (
               <article className="step" key={s.title}>
                 <div className="step-top">
-                  <s.icon />
+                  <div className="step-icon-box" aria-hidden="true">
+                    <s.icon />
+                  </div>
                   <span>0{i + 1}</span>
                 </div>
                 <h3>{s.title}</h3>

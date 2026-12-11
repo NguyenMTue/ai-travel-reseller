@@ -272,13 +272,17 @@ export function AuthForm({
           className="notice"
           role="status"
           style={{
-            borderLeftColor: "#2563eb",
-            background: "#eff6ff",
-            color: "#1d4ed8",
+            borderLeft: "4px solid var(--primary)",
+            background: "var(--secondary)",
+            color: "var(--secondary-foreground)",
           }}
         >
-          🛡️ Đang đăng nhập vào Phân hệ Quản trị Vận hành (Back-Office Super
-          Admin)
+          <div style={{ display: "flex", alignItems: "flex-start", gap: "8px" }}>
+            <ShieldCheck size={16} style={{ marginTop: "2px", flexShrink: 0 }} aria-hidden="true" />
+            <span>
+              Đang đăng nhập vào Phân hệ Quản trị Vận hành (Back-Office Super Admin)
+            </span>
+          </div>
         </div>
       )}
       <form action={submit} className="auth-form">

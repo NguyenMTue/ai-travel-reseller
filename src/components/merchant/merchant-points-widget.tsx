@@ -194,12 +194,12 @@ export function MerchantPointsWidget({
 
   return (
     <div
-      className={`rounded-2xl border border-slate-200/90 bg-white p-5 shadow-xs transition-all ${className}`}
+      className={`rounded-2xl border border-border bg-white p-5 shadow-xs hover:shadow-md transition-all ${className}`}
     >
       <div className="flex items-start justify-between gap-3">
         <div className="flex items-center gap-3 min-w-0">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-tr from-amber-500 to-orange-400 text-white shadow-xs">
-            <Sparkles className="h-5 w-5" />
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-tr from-blue-600 to-sky-500 text-white shadow-xs">
+            <Sparkles className="h-5 w-5" aria-hidden="true" />
           </div>
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">

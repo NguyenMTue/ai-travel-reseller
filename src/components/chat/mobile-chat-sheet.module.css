@@ -18,9 +18,9 @@
   .invitation p { margin: 0; }
   .invitation small { color: var(--muted-foreground); }
   .launcher { display: flex; align-items: center; gap: 10px; padding: 14px 18px; border: 1px solid var(--primary); border-radius: 14px; background: var(--primary); color: var(--primary-foreground); text-align: left; }
-  .sheet[open] { display: flex; flex-direction: column; position: fixed; inset: auto 0; top: calc(var(--chat-top, 0px) + var(--chat-viewport, 100dvh) * .1); margin: 0; width: 100%; max-width: 100%; height: calc(var(--chat-viewport, 100dvh) * .9); max-height: var(--chat-viewport, 100dvh); border: 1px solid var(--border); border-bottom: 0; border-radius: 24px 24px 0 0; background: var(--background); padding: 0 max(0px, env(safe-area-inset-right)) env(safe-area-inset-bottom) max(0px, env(safe-area-inset-left)); box-shadow: 0 -12px 40px #204e4c1c; overflow: hidden; }
+  .sheet[open] { display: flex; flex-direction: column; position: fixed; inset: auto 0; top: calc(var(--chat-top, 0px) + var(--chat-viewport, 100dvh) * .1); margin: 0; width: 100%; max-width: 100%; height: calc(var(--chat-viewport, 100dvh) * .9); max-height: var(--chat-viewport, 100dvh); border: 1px solid var(--border); border-bottom: 0; border-radius: 24px 24px 0 0; background: var(--background); padding: 0 max(0px, env(safe-area-inset-right)) env(safe-area-inset-bottom) max(0px, env(safe-area-inset-left)); box-shadow: 0 -12px 40px #0f172a24; overflow: hidden; }
   .sheet[data-expanded="true"] { top: var(--chat-top, 0px); height: var(--chat-viewport, 100dvh); border-radius: 0; }
-  .sheet::backdrop { background: #233e3d80; }
+  .sheet::backdrop { background: #0f172a80; }
   .controls { display: flex; align-items: center; flex-shrink: 0; gap: 4px; padding: 6px 10px 0 18px; }
   .controls span { flex: 1; font-size: 12px; color: var(--muted-foreground); }
   .controls button { display: grid; place-items: center; background: transparent; border: 0; border-radius: 10px; color: var(--primary); }

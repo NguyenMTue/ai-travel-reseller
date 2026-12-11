@@ -10,6 +10,7 @@ const buttonVariants = cva("button min-h-[36px]", {
       outline: "button-outline",
       ghost: "button-ghost",
       secondary: "button-secondary",
+      accent: "button-accent",
     },
     size: { default: "", sm: "button-sm", icon: "button-icon" },
   },

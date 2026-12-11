@@ -17,7 +17,7 @@ export function ResellerShell({
 }) {
   return (
     <div className={`${mobileNavigation ? styles.shell : ""} flex min-h-dvh flex-col bg-background`}>
-      <header className={`${styles.safeHeader} border-b border-border bg-background`}>
+      <header className={`${styles.safeHeader} sticky top-0 z-30 border-b border-border bg-white/88 backdrop-blur-md shadow-xs`}>
         <div className="mx-auto flex w-full max-w-[1320px] flex-wrap items-center justify-between gap-4 px-4 py-5 sm:px-6 lg:px-10">
           <Brand />
           <p className="text-xs text-muted-foreground">
