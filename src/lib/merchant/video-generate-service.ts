@@ -1,8 +1,10 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import {
+  checkMuse2ApiHealth,
   generateMuseVideoClip,
   isMuse2ApiConfigured,
+  isMuseFatalOrGatewayError,
   type MuseVideoCostBreakdown,
   type OmniVideoCostBreakdown,
 } from "../ai/muse-video.ts";
@@ -540,6 +542,17 @@ export async function generateMerchantCampaignVideo(
         let museLastError = "";
         let museSuccessCount = 0;
 
+        if (isMuse2ApiConfigured()) {
+          const museHealth = await checkMuse2ApiHealth();
+          if (!museHealth.ok) {
+            museCircuitBroken = true;
+            museLastError = museHealth.message || "Muse2API không khả dụng";
+            console.warn(
+              `[Video Service] ⚡ Muse2API không khả dụng khi pre-check (${museLastError}). Chuyển ngay sang dựng bằng FFmpeg Ken Burns.`
+            );
+          }
+        }
+
         // Lặp qua TẤT CẢ các phân cảnh (100% phân cảnh đều gọi Muse AI để sinh video chuyển động 3D thật).
         // Chỉ chuyển sang FFmpeg fallback nếu cổng Muse2API bị sập kết nối hoặc lỗi Cookie 401 (Circuit Breaker).
         for (let idx = 0; idx < promptPlan.segments.length; idx++) {
@@ -576,16 +589,10 @@ export async function generateMerchantCampaignVideo(
               const errMsg = String(museErr?.message || museErr);
               museLastError = errMsg;
               console.warn("[Video Service] Muse AI clip warning:", errMsg);
-              if (
-                errMsg.includes("401") ||
-                errMsg.includes("会话认证失败") ||
-                errMsg.toLowerCase().includes("cookie") ||
-                errMsg.includes("ECONNREFUSED") ||
-                errMsg.includes("fetch failed")
-              ) {
+              if (isMuseFatalOrGatewayError(museErr)) {
                 museCircuitBroken = true;
                 console.warn(
-                  "[Video Service] ⚡ Ngắt mạch Muse2API (Circuit Breaker) do lỗi Cookie/Session 401 hoặc mất kết nối Gateway. Chuyển sang dựng song song (Parallel Batch) các phân cảnh bằng FFmpeg Ken Burns."
+                  "[Video Service] ⚡ Ngắt mạch Muse2API (Circuit Breaker) do lỗi xác thực, cổng hoặc mạng. Chuyển sang dựng các phân cảnh còn lại bằng FFmpeg Ken Burns."
                 );
               }
             }
@@ -596,10 +603,16 @@ export async function generateMerchantCampaignVideo(
             continue;
           }
 
-          // Nếu Muse2API bị lỗi kết nối/401 (hoặc chưa cấu hình), dựng song song các phân cảnh còn lại
+          // Nếu Muse2API bị lỗi kết nối/401 (hoặc chưa cấu hình), dựng tuần tự (prod) hoặc theo lô nhỏ các phân cảnh còn lại
           if (museCircuitBroken || !isMuse2ApiConfigured()) {
             const remainingSegments = promptPlan.segments.slice(idx);
-            const batchSize = 3;
+            const configuredBatch = Number(process.env.FFMPEG_BATCH_SIZE);
+            const batchSize =
+              Number.isFinite(configuredBatch) && configuredBatch >= 1
+                ? Math.trunc(configuredBatch)
+                : process.env.NODE_ENV === "production"
+                  ? 1
+                  : 2;
             for (let b = 0; b < remainingSegments.length; b += batchSize) {
               const batch = remainingSegments.slice(b, b + batchSize);
               const batchBuffers = await Promise.all(
@@ -672,21 +685,28 @@ export async function generateMerchantCampaignVideo(
 
         let heroBuffer: Buffer | null = null;
         if (isMuse2ApiConfigured()) {
-          try {
-            const museRes = await generateMuseVideoClip({
-              prompt: promptPlan.segments[0]?.musePrompt || promptPlan.segments[0]?.omniPrompt,
-              startImageBuffer: imageBuffers[0],
-              endImageBuffer: imageBuffers[1] || imageBuffers[0],
-              durationSeconds: 6,
-              aspectRatio: "9:16",
-              voiceoverScript: promptPlan.segments[0]?.voiceoverSegment,
-            });
-            if (museRes?.videoBuffer && museRes.videoBuffer.length > 1000) {
-              heroBuffer = museRes.videoBuffer;
-              costBreakdown = museRes.cost;
+          const museHealth = await checkMuse2ApiHealth();
+          if (museHealth.ok) {
+            try {
+              const museRes = await generateMuseVideoClip({
+                prompt: promptPlan.segments[0]?.musePrompt || promptPlan.segments[0]?.omniPrompt,
+                startImageBuffer: imageBuffers[0],
+                endImageBuffer: imageBuffers[1] || imageBuffers[0],
+                durationSeconds: 6,
+                aspectRatio: "9:16",
+                voiceoverScript: promptPlan.segments[0]?.voiceoverSegment,
+              });
+              if (museRes?.videoBuffer && museRes.videoBuffer.length > 1000) {
+                heroBuffer = museRes.videoBuffer;
+                costBreakdown = museRes.cost;
+              }
+            } catch (mErr: any) {
+              console.warn("[Video Service] Hybrid Hero Muse AI notice:", mErr?.message);
             }
-          } catch (mErr: any) {
-            console.warn("[Video Service] Hybrid Hero Muse AI notice:", mErr?.message);
+          } else {
+            console.warn(
+              `[Video Service] Hybrid Hero chuyển sang FFmpeg do Muse2API pre-check thất bại: ${museHealth.message}`
+            );
           }
         }
 
@@ -696,7 +716,7 @@ export async function generateMerchantCampaignVideo(
 
         if (!costBreakdown) {
           costBreakdown = {
-            model_name: "muse-video (Muse AI)",
+            model_name: "FFmpeg Ken Burns Compositor (Muse2API Fallback)",
             duration_seconds: effectiveDuration,
             input_tokens: 1500,
             output_tokens: effectiveDuration * 5792,
@@ -707,8 +727,8 @@ export async function generateMerchantCampaignVideo(
               edge_tts_cost: 0,
               total_free_savings_usd: 3.5,
             },
-            is_live_call: true,
-            status_note: "Tạo video AI trực tiếp qua MUSE2API Gateway (Tài khoản Muse AI).",
+            is_live_call: false,
+            status_note: "Muse2API tạm thời không phản hồi. Đã tự động chuyển sang dựng bằng FFmpeg Ken Burns.",
           };
         }
 

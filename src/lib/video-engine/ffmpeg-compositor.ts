@@ -79,20 +79,45 @@ export function getResolvedFFmpegPath(): string {
 }
 
 /**
- * Hàm gọi FFmpeg CLI dưới dạng Promise an toàn
+ * Giới hạn luồng FFmpeg để tránh quá tải RAM trên container miễn phí (512 MB).
  */
-export function runFFmpeg(args: string[]): Promise<void> {
+export function getFFmpegThreads(): string {
+  return process.env.FFMPEG_THREADS?.trim() || (process.env.NODE_ENV === "production" ? "2" : "0");
+}
+
+/**
+ * Hàm gọi FFmpeg CLI dưới dạng Promise an toàn kèm timeout chống treo tiến trình con
+ */
+export function runFFmpeg(args: string[], timeoutMs = 120_000): Promise<void> {
   return new Promise((resolve, reject) => {
     const executable = getResolvedFFmpegPath();
 
     const proc = spawn(/*turbopackIgnore: true*/ executable, args, { stdio: ["ignore", "pipe", "pipe"] });
     let stderr = "";
+    let settled = false;
+
+    const timer = setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      try {
+        proc.kill("SIGKILL");
+      } catch {}
+      reject(
+        new Error(
+          `FFmpeg quá thời gian xử lý (${Math.round(timeoutMs / 1000)}s): ${stderr.slice(-300)}`
+        )
+      );
+    }, timeoutMs);
+    timer.unref?.();
 
     proc.stderr.on("data", (data) => {
       stderr += data.toString();
     });
 
     proc.on("close", (code) => {
+      clearTimeout(timer);
+      if (settled) return;
+      settled = true;
       if (code === 0) {
         resolve();
       } else {
@@ -101,6 +126,9 @@ export function runFFmpeg(args: string[]): Promise<void> {
     });
 
     proc.on("error", (err) => {
+      clearTimeout(timer);
+      if (settled) return;
+      settled = true;
       reject(err);
     });
   });
@@ -140,7 +168,7 @@ export async function createTwoImageHeroClip(
       "-c:v", "libx264",
       "-preset", "veryfast",
       "-crf", "18",
-      "-threads", "0",
+      "-threads", getFFmpegThreads(),
       "-y", clip1,
     ]);
 
@@ -153,7 +181,7 @@ export async function createTwoImageHeroClip(
       "-c:v", "libx264",
       "-preset", "veryfast",
       "-crf", "18",
-      "-threads", "0",
+      "-threads", getFFmpegThreads(),
       "-y", clip2,
     ]);
 
@@ -251,7 +279,7 @@ export async function createSingleImageMotionClip(
       "-c:v", "libx264",
       "-preset", "ultrafast",
       "-crf", "17",
-      "-threads", "0",
+      "-threads", getFFmpegThreads(),
       "-y", outPath,
     ]);
 
@@ -329,7 +357,7 @@ async function createKenBurnsClip(
     "-c:v", "libx264",
     "-preset", "veryfast",
     "-crf", "18",
-    "-threads", "0",
+    "-threads", getFFmpegThreads(),
     "-y", outputPath,
   ];
 
@@ -806,7 +834,7 @@ export async function mergeClipsWithCrossfade(
         "-crf",
         "17",
         "-threads",
-        "0",
+        getFFmpegThreads(),
         "-pix_fmt",
         "yuv420p",
         "-y",
@@ -1132,7 +1160,7 @@ export async function createBlurredTourInfoClip(params: {
       "-crf",
       "17",
       "-threads",
-      "0",
+      getFFmpegThreads(),
       "-pix_fmt",
       "yuv420p"
     );
@@ -1276,7 +1304,7 @@ export async function composeChainedOmniVideo(
           "-crf",
           "18",
           "-threads",
-          "0",
+          getFFmpegThreads(),
           "-pix_fmt",
           "yuv420p",
           "-c:a",
@@ -1307,7 +1335,7 @@ export async function composeChainedOmniVideo(
           "-crf",
           "18",
           "-threads",
-          "0",
+          getFFmpegThreads(),
           "-pix_fmt",
           "yuv420p",
           "-c:a",
@@ -1488,7 +1516,7 @@ export async function composeChainedOmniVideo(
         "-bufsize",
         "6400k",
         "-threads",
-        "0",
+        getFFmpegThreads(),
         "-profile:v",
         "high",
         "-level",
@@ -1545,7 +1573,7 @@ export async function composeChainedOmniVideo(
         "-bufsize",
         "6400k",
         "-threads",
-        "0",
+        getFFmpegThreads(),
         "-profile:v",
         "high",
         "-level",
@@ -1588,7 +1616,7 @@ export async function composeChainedOmniVideo(
         "-bufsize",
         "6400k",
         "-threads",
-        "0",
+        getFFmpegThreads(),
         "-profile:v",
         "high",
         "-level",

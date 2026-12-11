@@ -15,7 +15,7 @@ import {
 } from "@/src/lib/merchant/video-generate-async";
 
 export const runtime = "nodejs";
-export const maxDuration = 60;
+export const maxDuration = 300;
 
 /**
  * Resolve authenticated Merchant ID from Supabase session cookie or non-production headers/query.
@@ -121,7 +121,7 @@ function mapFailureResponse(result: {
  */
 export async function POST(request: Request) {
   try {
-    const { merchantId, supabase } = await resolveMerchantId(request);
+    const { merchantId, supabase, isSession } = await resolveMerchantId(request);
 
     if (!merchantId) {
       return NextResponse.json(
@@ -165,10 +165,12 @@ export async function POST(request: Request) {
       );
     }
 
+    const effectiveDb = isSession ? supabase : resolveBackgroundDbClient(supabase);
+
     if (asyncMode) {
       const bgDb = resolveBackgroundDbClient(supabase);
       const job = await createAsyncVideoGenerationJob({
-        db: supabase,
+        db: effectiveDb,
         bgDb,
         merchantId,
         input: parsed.data,
@@ -194,7 +196,7 @@ export async function POST(request: Request) {
     }
 
     const result = await generateMerchantCampaignVideo(
-      supabase,
+      effectiveDb,
       merchantId,
       parsed.data,
     );
@@ -231,7 +233,7 @@ export async function POST(request: Request) {
  */
 export async function GET(request: Request) {
   try {
-    const { merchantId, supabase } = await resolveMerchantId(request);
+    const { merchantId, supabase, isSession } = await resolveMerchantId(request);
 
     if (!merchantId) {
       return NextResponse.json(
@@ -259,7 +261,9 @@ export async function GET(request: Request) {
       );
     }
 
-    const { data: content, error } = await supabase
+    const effectiveDb = isSession ? supabase : resolveBackgroundDbClient(supabase);
+
+    const { data: content, error } = await effectiveDb
       .from("contents")
       .select(
         "id, campaign_id, product_id, video_url, status, hook, script, caption, cta, created_at",

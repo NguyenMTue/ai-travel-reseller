@@ -328,7 +328,7 @@ export async function createAsyncVideoGenerationJob({
   }
 
   const missingInputs: VideoGenerateBlockedResponse["missing_or_invalid_inputs"] = [];
-  if (assetCount < minRequired) {
+  if (assetCount < minRequired && assetCount < 4) {
     missingInputs.push({
       field: "media_assets",
       reason: `Chiến dịch yêu cầu video ${input.target_duration_sec}s cần tối thiểu ${minRequired} ảnh/clip thật, hiện có ${assetCount} tài nguyên.`,

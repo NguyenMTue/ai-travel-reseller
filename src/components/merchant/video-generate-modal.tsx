@@ -115,6 +115,51 @@ const DEFAULT_PUBLIC_VIDEOS: ExistingVideoChoice[] = [
   },
 ];
 
+type SafeJsonResult<T = Record<string, unknown>> =
+  | { ok: true; status: number; data: T }
+  | { ok: false; status: number; rawText: string };
+
+async function safeReadJson<T = Record<string, unknown>>(
+  response: Response
+): Promise<SafeJsonResult<T>> {
+  let rawText = "";
+  try {
+    rawText = await response.text();
+  } catch {
+    return { ok: false, status: response.status, rawText: "" };
+  }
+  if (!rawText || !rawText.trim()) {
+    return { ok: false, status: response.status, rawText: "" };
+  }
+  try {
+    const data = JSON.parse(rawText) as T;
+    if (!data || typeof data !== "object") {
+      return { ok: false, status: response.status, rawText };
+    }
+    return { ok: true, status: response.status, data };
+  } catch {
+    return { ok: false, status: response.status, rawText };
+  }
+}
+
+function sleepWithSignal(ms: number, signal: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (signal.aborted) {
+      reject(new DOMException("Aborted", "AbortError"));
+      return;
+    }
+    const timer = setTimeout(() => {
+      signal.removeEventListener("abort", onAbort);
+      resolve();
+    }, ms);
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(new DOMException("Aborted", "AbortError"));
+    };
+    signal.addEventListener("abort", onAbort, { once: true });
+  });
+}
+
 export function VideoGenerateModal(props: VideoGenerateModalProps) {
   return props.isOpen ? (
     <VideoGenerateSession
@@ -193,6 +238,7 @@ function VideoGenerateSession({
   const [copied, setCopied] = useState(false);
 
   const renderTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pollAbortRef = useRef<AbortController | null>(null);
   const cachedResultRef = useRef<GeneratedVideoData | null>(null);
 
   useEffect(() => {
@@ -200,6 +246,7 @@ function VideoGenerateSession({
       if (renderTimerRef.current) {
         clearTimeout(renderTimerRef.current);
       }
+      pollAbortRef.current?.abort();
     };
   }, []);
 
@@ -257,9 +304,12 @@ function VideoGenerateSession({
       headers,
       signal: abort.signal,
     })
-      .then((res) => res.json())
+      .then(async (res) => {
+        const parsed = await safeReadJson<{ success?: boolean; data?: CampaignOption[] }>(res);
+        return parsed.ok ? parsed.data : null;
+      })
       .then((res) => {
-        if (!alive) return;
+        if (!alive || !res) return;
         if (res.success && Array.isArray(res.data) && res.data.length > 0) {
           setCampaigns(res.data);
           const itemsToScan =
@@ -338,9 +388,12 @@ function VideoGenerateSession({
       headers,
       signal: abort.signal,
     })
-      .then((res) => res.json())
+      .then(async (res) => {
+        const parsed = await safeReadJson<{ success?: boolean; data?: ExistingVideoChoice[] }>(res);
+        return parsed.ok ? parsed.data : null;
+      })
       .then((res) => {
-        if (!alive) return;
+        if (!alive || !res) return;
         if (res.success && Array.isArray(res.data) && res.data.length > 0) {
           setExistingVideos(res.data);
           setSelectedExistingVideoUrl(res.data[0].video_url);
@@ -363,6 +416,8 @@ function VideoGenerateSession({
         clearTimeout(renderTimerRef.current);
         renderTimerRef.current = null;
       }
+      pollAbortRef.current?.abort();
+      pollAbortRef.current = null;
       cachedResultRef.current = null;
       setCreationOption(initialCreationOption);
       setMode("config");
@@ -452,8 +507,20 @@ function VideoGenerateSession({
 
     scheduleTick();
 
+    pollAbortRef.current?.abort();
+    const pollAbort = new AbortController();
+    pollAbortRef.current = pollAbort;
+
+    function stopRenderTimer() {
+      if (renderTimerRef.current) {
+        clearTimeout(renderTimerRef.current);
+        renderTimerRef.current = null;
+      }
+    }
+
     try {
       const payload = {
+        async: true,
         campaign_id: campaign.id,
         product_id: campaign.productId,
         media_reference_ids:
@@ -483,36 +550,169 @@ function VideoGenerateSession({
         method: "POST",
         headers,
         credentials: "same-origin",
+        signal: pollAbort.signal,
         body: JSON.stringify(payload),
       });
 
-      const json = await response.json();
+      const parsed = await safeReadJson<{
+        success?: boolean;
+        data?: GeneratedVideoData;
+        job_id?: string;
+        content_id?: string;
+        error?: string;
+        missing_or_invalid_inputs?: BlockedItem[];
+      }>(response);
 
-      if (response.status === 201 && json.success) {
+      if (!parsed.ok) {
+        stopRenderTimer();
+        setMode("error");
+        setErrorMessage(
+          `Máy chủ phản hồi không hợp lệ (HTTP ${parsed.status}). Hệ thống có thể đang khởi động lại hoặc quá tải — vui lòng bấm Thử lại.`
+        );
+        return;
+      }
+
+      const json = parsed.data;
+
+      if (response.status === 201 && json.success && json.data) {
         const elapsedMs = Date.now() - startTime;
         finishRenderSuccessfully(json.data, elapsedMs);
-      } else if (response.status === 422) {
-        if (renderTimerRef.current) {
-          clearTimeout(renderTimerRef.current);
-          renderTimerRef.current = null;
+      } else if (response.status === 202 && json.success && (json.job_id || json.content_id)) {
+        const jobId = String(json.job_id || json.content_id);
+        setMode("polling");
+
+        const pollHeaders: Record<string, string> = {};
+        if (merchantId) {
+          pollHeaders["x-merchant-id"] = merchantId;
         }
+
+        const maxPollAttempts = 120;
+        let consecutiveErrors = 0;
+
+        for (let attempt = 0; attempt < maxPollAttempts; attempt++) {
+          await sleepWithSignal(2500, pollAbort.signal);
+
+          let pollRes: Response;
+          try {
+            pollRes = await fetch(
+              `/api/merchant/video/generate?job_id=${encodeURIComponent(jobId)}`,
+              {
+                method: "GET",
+                cache: "no-store",
+                headers: pollHeaders,
+                credentials: "same-origin",
+                signal: pollAbort.signal,
+              }
+            );
+          } catch (pollErr: unknown) {
+            if (
+              pollAbort.signal.aborted ||
+              (pollErr instanceof Error && pollErr.name === "AbortError")
+            ) {
+              return;
+            }
+            consecutiveErrors++;
+            if (consecutiveErrors >= 4) {
+              stopRenderTimer();
+              setMode("error");
+              setErrorMessage(
+                "Mất kết nối khi theo dõi tiến trình tạo video. Vui lòng bấm Thử lại."
+              );
+              return;
+            }
+            continue;
+          }
+
+          const pollParsed = await safeReadJson<{
+            success?: boolean;
+            job_id?: string;
+            status?: string;
+            video_url?: string | null;
+            error?: string;
+            data?: Record<string, unknown>;
+            content?: Record<string, unknown>;
+          }>(pollRes);
+
+          if (!pollParsed.ok || !pollRes.ok) {
+            consecutiveErrors++;
+            if (consecutiveErrors >= 4) {
+              stopRenderTimer();
+              setMode("error");
+              setErrorMessage(
+                `Không thể kiểm tra tiến trình tạo video (HTTP ${pollRes.status}). Vui lòng bấm Thử lại.`
+              );
+              return;
+            }
+            continue;
+          }
+
+          consecutiveErrors = 0;
+          const pollJson = pollParsed.data;
+
+          if (pollJson.status === "completed") {
+            const rawContent = (pollJson.data || pollJson.content || {}) as Record<string, unknown>;
+            const normalized: GeneratedVideoData = {
+              content_id: String(rawContent.content_id || rawContent.id || pollJson.job_id || jobId),
+              campaign_id: String(rawContent.campaign_id || campaign.id),
+              product_id: String(rawContent.product_id || campaign.productId),
+              video_url: String(rawContent.video_url || pollJson.video_url || ""),
+              status: String(rawContent.status || "ready"),
+              persona: typeof rawContent.persona === "string" ? rawContent.persona : persona,
+              aspect_ratio:
+                typeof rawContent.aspect_ratio === "string" ? rawContent.aspect_ratio : "9:16",
+              duration_sec:
+                typeof rawContent.duration_sec === "number" && rawContent.duration_sec > 0
+                  ? rawContent.duration_sec
+                  : durationSec,
+              hook: String(rawContent.hook || ""),
+              script: String(rawContent.script || ""),
+              caption: String(rawContent.caption || ""),
+              cta: String(rawContent.cta || ""),
+              scenes_count:
+                typeof rawContent.scenes_count === "number" ? rawContent.scenes_count : undefined,
+              created_at:
+                typeof rawContent.created_at === "string" ? rawContent.created_at : undefined,
+              cost_breakdown:
+                rawContent.cost_breakdown && typeof rawContent.cost_breakdown === "object"
+                  ? (rawContent.cost_breakdown as GeneratedVideoData["cost_breakdown"])
+                  : undefined,
+            };
+            const elapsedMs = Date.now() - startTime;
+            finishRenderSuccessfully(normalized, elapsedMs);
+            return;
+          }
+
+          if (pollJson.status === "failed") {
+            stopRenderTimer();
+            setMode("error");
+            setErrorMessage(
+              pollJson.error || "Quá trình tổng hợp video thất bại. Vui lòng thử lại."
+            );
+            return;
+          }
+        }
+
+        stopRenderTimer();
+        setMode("error");
+        setErrorMessage(
+          "Quá thời gian chờ tổng hợp video trên máy chủ (5 phút). Vui lòng thử lại hoặc rút ngắn thời lượng video."
+        );
+      } else if (response.status === 422) {
+        stopRenderTimer();
         setMode("blocked");
         setBlockedErrors(json.missing_or_invalid_inputs || []);
       } else {
-        if (renderTimerRef.current) {
-          clearTimeout(renderTimerRef.current);
-          renderTimerRef.current = null;
-        }
+        stopRenderTimer();
         setMode("error");
         setErrorMessage(
           json.error || "Không thể khởi tạo video. Vui lòng kiểm tra lại cấu hình."
         );
       }
     } catch (err: unknown) {
-      if (renderTimerRef.current) {
-        clearTimeout(renderTimerRef.current);
-        renderTimerRef.current = null;
+      if (pollAbort.signal.aborted || (err instanceof Error && err.name === "AbortError")) {
+        return;
       }
+      stopRenderTimer();
       setMode("error");
       setErrorMessage(
         "Lỗi kết nối mạng: " +
@@ -611,7 +811,21 @@ function VideoGenerateSession({
         });
       }
 
-      const json = await response.json();
+      const parsed = await safeReadJson<{
+        success?: boolean;
+        data?: GeneratedVideoData;
+        error?: string;
+      }>(response);
+
+      if (!parsed.ok) {
+        setMode("error");
+        setErrorMessage(
+          `Máy chủ phản hồi không hợp lệ (HTTP ${parsed.status}) khi tải video. Vui lòng thử lại.`
+        );
+        return;
+      }
+
+      const json = parsed.data;
 
       if ((response.status === 201 || response.ok) && json.success && json.data) {
         const elapsedMs = Date.now() - startTime;

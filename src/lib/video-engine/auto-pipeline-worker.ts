@@ -3,7 +3,12 @@ import { existsSync } from "node:fs";
 import path from "node:path";
 import os from "node:os";
 import { createAdminClient } from "../supabase/admin.ts";
-import { generateMuseVideoClip, isMuse2ApiConfigured } from "../ai/muse-video.ts";
+import {
+  checkMuse2ApiHealth,
+  generateMuseVideoClip,
+  isMuse2ApiConfigured,
+  isMuseFatalOrGatewayError,
+} from "../ai/muse-video.ts";
 import {
   buildAlphaFadeExpr,
   buildSafeZoneDynamicSubtitleFilters,
@@ -633,6 +638,15 @@ export async function composeAutoReviewVideo(
       const eachDuration = Number((targetDuration / numClips + 0.35).toFixed(1));
       const segmentBuffers: Buffer[] = [];
       let museCircuitBroken = false;
+      if (isMuse2ApiConfigured()) {
+        const museHealth = await checkMuse2ApiHealth();
+        if (!museHealth.ok) {
+          museCircuitBroken = true;
+          console.warn(
+            `[AUTO_PIPELINE] ⚡ Muse2API không khả dụng khi pre-check (${museHealth.message}). Chuyển sang FFmpeg Ken Burns.`
+          );
+        }
+      }
 
       for (let i = 0; i < numClips; i++) {
         const imgBuf = downloadedBuffers[i % downloadedBuffers.length];
@@ -673,13 +687,7 @@ export async function composeAutoReviewVideo(
           } catch (museErr: any) {
             const errMsg = String(museErr?.message || museErr);
             console.warn(`[AUTO_PIPELINE] Muse AI scene ${i + 1}/${numClips} warning:`, errMsg);
-            if (
-              errMsg.includes("401") ||
-              errMsg.includes("会话认证失败") ||
-              errMsg.toLowerCase().includes("cookie") ||
-              errMsg.includes("ECONNREFUSED") ||
-              errMsg.includes("fetch failed")
-            ) {
+            if (isMuseFatalOrGatewayError(museErr)) {
               museCircuitBroken = true;
             }
           }
