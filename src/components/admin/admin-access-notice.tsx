@@ -2,6 +2,7 @@ import Link from "next/link";
 import { ShieldAlert, ArrowLeft, LogIn } from "lucide-react";
 import { Button } from "@/src/components/ui/button";
 import type { AdminPortalAccessResult } from "@/src/lib/admin/admin-access";
+import { AdminSignoutButton } from "./admin-signout-button";
 
 export function AdminAccessNotice({
   access,
@@ -42,11 +43,16 @@ export function AdminAccessNotice({
               </Link>
             </Button>
           ) : (
-            <Button asChild variant="outline" className="w-full border-border hover:bg-muted text-foreground">
-              <Link href="/">
-                <ArrowLeft className="w-4 h-4 mr-2" /> Quay về Trang chủ
-              </Link>
-            </Button>
+            <>
+              <Button asChild variant="outline" className="w-full border-border hover:bg-muted text-foreground">
+                <Link href="/">
+                  <ArrowLeft className="w-4 h-4 mr-2" /> Quay về Trang chủ
+                </Link>
+              </Button>
+              {isForbidden && (
+                <AdminSignoutButton variant="full" label="Đăng xuất để đổi tài khoản" />
+              )}
+            </>
           )}
 
           <Button asChild variant="ghost" className="w-full text-muted-foreground hover:text-foreground">

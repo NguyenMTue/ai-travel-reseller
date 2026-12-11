@@ -8,12 +8,12 @@ import {
   ShieldAlert,
   Users,
   Video,
-  LogOut,
+  LogIn,
   ExternalLink,
   Shield,
 } from "lucide-react";
 import { Brand } from "@/src/components/brand";
-import { logout } from "@/app/actions/auth";
+import { AdminSignoutButton } from "./admin-signout-button";
 
 export function AdminNavbar({
   preview = false,
@@ -66,54 +66,28 @@ export function AdminNavbar({
   return (
     <header className="bg-white border-b border-border sticky top-0 z-40 text-foreground shadow-xs">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="flex items-center justify-between h-16 gap-3">
+        <div className="flex items-center justify-between h-14 sm:h-16 gap-3">
           {/* Logo & Portal Badge */}
-          <div className="flex items-center gap-3 shrink-0">
+          <div className="flex items-center gap-2.5 sm:gap-3 shrink-0 min-w-0">
             <div className="flex items-center gap-2 shrink-0">
               <Brand href={root} />
             </div>
-            <div className="hidden 2xl:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-50 border border-amber-200 text-amber-800 text-xs font-semibold whitespace-nowrap shrink-0">
+            <div className="hidden xl:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-50 border border-amber-200 text-amber-800 text-xs font-semibold whitespace-nowrap shrink-0">
               <Shield className="w-3.5 h-3.5 text-amber-600 shrink-0" />
               <span>Back-Office Super Admin</span>
             </div>
             {preview && (
-              <span className="text-xs px-2 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200 font-medium whitespace-nowrap shrink-0">
+              <span className="hidden sm:inline-flex text-xs px-2 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200 font-medium whitespace-nowrap shrink-0">
                 Preview Mode
               </span>
             )}
           </div>
 
-          {/* Navigation Links */}
-          <nav className="hidden lg:flex items-center gap-1 min-w-0 shrink-0">
-            {navItems.map((item) => {
-              const Icon = item.icon;
-              return (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  className={`inline-flex items-center gap-1.5 px-2.5 xl:px-3 py-1.5 rounded-xl text-xs xl:text-sm whitespace-nowrap shrink-0 transition-all border ${
-                    item.active
-                      ? "bg-secondary text-primary font-semibold border-primary/20 shadow-xs"
-                      : "text-muted-foreground hover:text-foreground hover:bg-muted/70 border-transparent font-medium"
-                  }`}
-                >
-                  <Icon className={`w-4 h-4 shrink-0 ${item.active ? "text-primary" : "text-muted-foreground"}`} />
-                  <span>{item.label}</span>
-                  {item.badge !== undefined && (
-                    <span className="ml-0.5 px-1.5 py-0.5 text-xs font-bold rounded-full bg-rose-500 text-white animate-pulse">
-                      {item.badge}
-                    </span>
-                  )}
-                </Link>
-              );
-            })}
-          </nav>
-
           {/* User profile & actions */}
-          <div className="flex items-center gap-2.5 shrink-0">
+          <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
             <div className="hidden md:flex flex-col text-right font-sans min-w-0">
               <span
-                className="font-sans text-xs font-semibold text-foreground leading-tight whitespace-nowrap truncate max-w-[260px]"
+                className="font-sans text-xs font-semibold text-foreground leading-tight whitespace-nowrap truncate max-w-[180px] lg:max-w-[260px]"
                 title={adminName}
               >
                 {adminName}
@@ -128,7 +102,7 @@ export function AdminNavbar({
                 href={preview ? "/preview/merchant" : "/merchant"}
                 prefetch={false}
                 target="_blank"
-                className="text-xs text-muted-foreground hover:text-foreground px-2.5 py-1.5 rounded-lg border border-border hover:bg-muted transition-colors hidden xl:inline-flex items-center gap-1 whitespace-nowrap shrink-0"
+                className="text-xs text-muted-foreground hover:text-foreground px-2.5 py-1.5 rounded-lg border border-border hover:bg-muted transition-colors hidden lg:inline-flex items-center gap-1 whitespace-nowrap shrink-0"
                 title="Mở Merchant Portal trong tab mới"
               >
                 <span>Merchant</span>
@@ -138,57 +112,58 @@ export function AdminNavbar({
                 href={preview ? "/preview/reseller" : "/reseller"}
                 prefetch={false}
                 target="_blank"
-                className="text-xs text-muted-foreground hover:text-foreground px-2.5 py-1.5 rounded-lg border border-border hover:bg-muted transition-colors hidden xl:inline-flex items-center gap-1 whitespace-nowrap shrink-0"
+                className="text-xs text-muted-foreground hover:text-foreground px-2.5 py-1.5 rounded-lg border border-border hover:bg-muted transition-colors hidden lg:inline-flex items-center gap-1 whitespace-nowrap shrink-0"
                 title="Mở Reseller Portal trong tab mới"
               >
                 <span>Reseller</span>
                 <ExternalLink className="w-3 h-3 shrink-0" />
               </Link>
 
-              {!preview && (
-                <form
-                  action={async () => {
-                    await logout();
-                  }}
+              {preview ? (
+                <Link
+                  href="/login?next=/admin"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 min-h-[36px] rounded-lg border border-primary/25 bg-secondary text-xs sm:text-sm font-semibold text-primary hover:bg-primary hover:text-white transition-colors whitespace-nowrap shrink-0"
                 >
-                  <button
-                    type="submit"
-                    className="p-2 text-muted-foreground hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors cursor-pointer shrink-0"
-                    title="Đăng xuất khỏi Back-Office"
-                  >
-                    <LogOut className="w-4 h-4" />
-                  </button>
-                </form>
+                  <LogIn className="w-4 h-4 shrink-0" aria-hidden="true" />
+                  <span>Đăng nhập</span>
+                </Link>
+              ) : (
+                <AdminSignoutButton variant="navbar" />
               )}
             </div>
           </div>
         </div>
 
-        {/* Mobile / Tablet Navigation */}
-        <div className="lg:hidden flex items-center justify-between overflow-x-auto py-2.5 border-t border-border/80 gap-2 scrollbar-none">
+        {/* Unified Back-Office Navigation */}
+        <nav
+          aria-label="Điều hướng Back-Office"
+          className="flex items-center gap-1.5 overflow-x-auto py-2 border-t border-border/80 scrollbar-none"
+        >
           {navItems.map((item) => {
             const Icon = item.icon;
             return (
               <Link
                 key={item.href}
                 href={item.href}
-                className={`flex min-h-[36px] items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs transition-all whitespace-nowrap border ${
+                className={`inline-flex min-h-[36px] items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs sm:text-sm whitespace-nowrap shrink-0 transition-all border ${
                   item.active
                     ? "bg-secondary text-primary font-semibold border-primary/20 shadow-xs"
-                    : "text-muted-foreground hover:text-foreground border-transparent font-medium"
+                    : "text-muted-foreground hover:text-foreground hover:bg-muted/70 border-transparent font-medium"
                 }`}
               >
-                <Icon className={`w-3.5 h-3.5 ${item.active ? "text-primary" : "text-muted-foreground"}`} />
+                <Icon
+                  className={`w-4 h-4 shrink-0 ${item.active ? "text-primary" : "text-muted-foreground"}`}
+                />
                 <span>{item.label}</span>
                 {item.badge !== undefined && (
-                  <span className="px-1 py-0.2 text-[10px] font-bold rounded-full bg-rose-500 text-white">
+                  <span className="ml-0.5 px-1.5 py-0.5 text-xs font-bold rounded-full bg-rose-500 text-white animate-pulse">
                     {item.badge}
                   </span>
                 )}
               </Link>
             );
           })}
-        </div>
+        </nav>
       </div>
     </header>
   );
