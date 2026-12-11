@@ -13,6 +13,7 @@ import {
   composeChainedOmniVideo,
   createTwoImageHeroClip,
   createSingleImageMotionClip,
+  isLowMemoryMode,
   trimVideoBuffer,
   type TourEndCardConfig,
 } from "../video-engine/ffmpeg-compositor.ts";
@@ -610,7 +611,7 @@ export async function generateMerchantCampaignVideo(
             const batchSize =
               Number.isFinite(configuredBatch) && configuredBatch >= 1
                 ? Math.trunc(configuredBatch)
-                : process.env.NODE_ENV === "production"
+                : isLowMemoryMode() || process.env.NODE_ENV === "production"
                   ? 1
                   : 2;
             for (let b = 0; b < remainingSegments.length; b += batchSize) {
@@ -675,6 +676,7 @@ export async function generateMerchantCampaignVideo(
           tourEndCardInfo,
           useMuseAudio: false, // Luôn dùng 100% Edge-TTS tiếng Việt chuẩn, triệt tiêu giọng đọc tiếng Anh của Muse
         });
+        segmentBuffers.length = 0;
       } else {
         // Chế độ Hybrid cho thời lượng > 18s bằng Muse AI + FFmpeg Ken Burns
         const bodyImages: Buffer[] = [];
@@ -743,7 +745,10 @@ export async function generateMerchantCampaignVideo(
             ctaText: "Bình luận hoặc bấm link giỏ hàng nhận vé chính hãng",
           },
         });
+        bodyImages.length = 0;
       }
+
+      imageBuffers.length = 0;
 
       // 7.4. Lưu bản sao MP4 cục bộ vào public/videos/ (đảm bảo phát được 100% ngay lập tức trên trình duyệt)
       // đồng thời đẩy lên Supabase Storage bucket 'campaign-videos'

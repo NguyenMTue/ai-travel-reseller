@@ -16,6 +16,12 @@ services:
         value: 0.0.0.0
       - key: FFMPEG_PATH
         value: /usr/bin/ffmpeg
+      - key: FFMPEG_LOW_MEMORY
+        value: "true"
+      - key: FFMPEG_THREADS
+        value: "1"
+      - key: FFMPEG_BATCH_SIZE
+        value: "1"
       - key: NEXT_PUBLIC_ENABLE_DEMO_SIMULATOR
         value: "false"
       - key: ENABLE_DEMO_SIMULATOR

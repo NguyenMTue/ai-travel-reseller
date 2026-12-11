@@ -1,7 +1,7 @@
 # ==============================================================================
 # Stage 1: Install dependencies
 # ==============================================================================
-FROM node:20-slim AS deps
+FROM node:22-slim AS deps
 WORKDIR /app
 
 COPY package.json package-lock.json ./
@@ -10,7 +10,7 @@ RUN npm ci
 # ==============================================================================
 # Stage 2: Build Next.js standalone bundle
 # ==============================================================================
-FROM node:20-slim AS builder
+FROM node:22-slim AS builder
 WORKDIR /app
 
 COPY --from=deps /app/node_modules ./node_modules
@@ -33,7 +33,7 @@ RUN npm run build
 # ==============================================================================
 # Stage 3: Production runner with FFmpeg & Vietnamese Fonts
 # ==============================================================================
-FROM node:20-slim AS runner
+FROM node:22-slim AS runner
 WORKDIR /app
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
@@ -53,6 +53,7 @@ ENV HOSTNAME=0.0.0.0
 ENV FFMPEG_PATH=/usr/bin/ffmpeg
 ENV VIDEO_FONT_PATH=/usr/share/fonts/truetype/noto/NotoSans-Bold.ttf
 ENV XDG_CACHE_HOME=/tmp/.cache
+ENV NODE_OPTIONS=--max-old-space-size=256
 
 RUN groupadd --system --gid 1001 nodejs \
   && useradd --system --uid 1001 --gid nodejs nextjs

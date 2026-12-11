@@ -79,10 +79,74 @@ export function getResolvedFFmpegPath(): string {
 }
 
 /**
+ * Bật chế độ tiết kiệm RAM cho FFmpeg trên container giới hạn bộ nhớ (Render Free 512MB).
+ */
+export function isLowMemoryMode(): boolean {
+  const flag = process.env.FFMPEG_LOW_MEMORY?.trim().toLowerCase();
+  if (flag === "true" || flag === "1") return true;
+  if (flag === "false" || flag === "0") return false;
+  if (process.env.RENDER === "true" || Boolean(process.env.RENDER_SERVICE_ID)) {
+    return true;
+  }
+  return os.totalmem() <= 1024 * 1024 * 1024;
+}
+
+/**
  * Giới hạn luồng FFmpeg để tránh quá tải RAM trên container miễn phí (512 MB).
  */
 export function getFFmpegThreads(): string {
-  return process.env.FFMPEG_THREADS?.trim() || (process.env.NODE_ENV === "production" ? "2" : "0");
+  return (
+    process.env.FFMPEG_THREADS?.trim() ||
+    (isLowMemoryMode() ? "1" : process.env.NODE_ENV === "production" ? "2" : "0")
+  );
+}
+
+function getX264MemoryArgs(): string[] {
+  return isLowMemoryMode()
+    ? ["-x264-params", "rc-lookahead=10:ref=1:bframes=0"]
+    : [];
+}
+
+function getVideoOutputSpec() {
+  if (isLowMemoryMode()) {
+    return {
+      width: 720,
+      height: 1280,
+      preWidth: 864,
+      preHeight: 1536,
+      fps: 24,
+    };
+  }
+  return {
+    width: 1080,
+    height: 1920,
+    preWidth: 1440,
+    preHeight: 2560,
+    fps: 30,
+  };
+}
+
+function withPromiseTimeout<T>(
+  promise: Promise<T>,
+  timeoutMs: number,
+  label: string
+): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => {
+      reject(new Error(`${label} quá thời gian chờ (${Math.round(timeoutMs / 1000)}s)`));
+    }, timeoutMs);
+    timer.unref?.();
+    promise.then(
+      (val) => {
+        clearTimeout(timer);
+        resolve(val);
+      },
+      (err) => {
+        clearTimeout(timer);
+        reject(err);
+      }
+    );
+  });
 }
 
 /**
@@ -151,7 +215,8 @@ export async function createTwoImageHeroClip(
     await fs.writeFile(endPath, endImageBuffer);
 
     const half = (durationSec + 1) / 2; // Ví dụ 6s: half = 3.5s
-    const fps = 30;
+    const spec = getVideoOutputSpec();
+    const fps = spec.fps;
     const framesPerClip = Math.round(half * fps);
     const xfadeOffset = Math.max(0.5, half - 1.0); // 2.5s bắt đầu hòa trộn 1s
 
@@ -159,29 +224,31 @@ export async function createTwoImageHeroClip(
     const clip2 = path.join(tempDir, "clip2.mp4");
     const heroOut = path.join(tempDir, "hero_out.mp4");
 
-    // Clip 1: Butter-smooth zoom in (1 single input image -> zoompan outputs d frames at 1080x1920 directly)
+    // Clip 1: Butter-smooth zoom in (1 single input image -> zoompan outputs d frames directly)
     await runFFmpeg([
       "-i", startPath,
-      "-vf", `scale=1440:2560:force_original_aspect_ratio=increase,crop=1440:2560,zoompan=z='min(zoom+0.0012,1.22)':d=${framesPerClip}:x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':s=1080x1920:fps=${fps},unsharp=3:3:0.5:3:3:0.0`,
+      "-vf", `scale=${spec.preWidth}:${spec.preHeight}:force_original_aspect_ratio=increase,crop=${spec.preWidth}:${spec.preHeight},zoompan=z='min(zoom+0.0012,1.22)':d=${framesPerClip}:x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':s=${spec.width}x${spec.height}:fps=${fps},unsharp=3:3:0.5:3:3:0.0`,
       "-t", String(half),
       "-pix_fmt", "yuv420p",
       "-c:v", "libx264",
-      "-preset", "veryfast",
-      "-crf", "18",
+      "-preset", isLowMemoryMode() ? "ultrafast" : "veryfast",
+      "-crf", isLowMemoryMode() ? "21" : "18",
       "-threads", getFFmpegThreads(),
+      ...getX264MemoryArgs(),
       "-y", clip1,
     ]);
 
     // Clip 2: Butter-smooth zoom out with gentle easing (no frame 0 jumping)
     await runFFmpeg([
       "-i", endPath,
-      "-vf", `scale=1440:2560:force_original_aspect_ratio=increase,crop=1440:2560,zoompan=z='if(lte(zoom,1.0),1.22,max(1.22-0.0012*on,1.0))':d=${framesPerClip}:x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':s=1080x1920:fps=${fps},unsharp=3:3:0.5:3:3:0.0`,
+      "-vf", `scale=${spec.preWidth}:${spec.preHeight}:force_original_aspect_ratio=increase,crop=${spec.preWidth}:${spec.preHeight},zoompan=z='if(lte(zoom,1.0),1.22,max(1.22-0.0012*on,1.0))':d=${framesPerClip}:x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':s=${spec.width}x${spec.height}:fps=${fps},unsharp=3:3:0.5:3:3:0.0`,
       "-t", String(half),
       "-pix_fmt", "yuv420p",
       "-c:v", "libx264",
-      "-preset", "veryfast",
-      "-crf", "18",
+      "-preset", isLowMemoryMode() ? "ultrafast" : "veryfast",
+      "-crf", isLowMemoryMode() ? "21" : "18",
       "-threads", getFFmpegThreads(),
+      ...getX264MemoryArgs(),
       "-y", clip2,
     ]);
 
@@ -192,8 +259,10 @@ export async function createTwoImageHeroClip(
       "-filter_complex", `xfade=transition=fade:duration=1.0:offset=${xfadeOffset}`,
       "-pix_fmt", "yuv420p",
       "-c:v", "libx264",
-      "-preset", "veryfast",
-      "-crf", "18",
+      "-preset", isLowMemoryMode() ? "ultrafast" : "veryfast",
+      "-crf", isLowMemoryMode() ? "21" : "18",
+      "-threads", getFFmpegThreads(),
+      ...getX264MemoryArgs(),
       "-y", heroOut,
     ]);
 
@@ -216,14 +285,17 @@ export async function trimVideoBuffer(
   try {
     const inPath = path.join(tempDir, "input.mp4");
     const outPath = path.join(tempDir, "trimmed.mp4");
+    const spec = getVideoOutputSpec();
     await fs.writeFile(inPath, videoBuffer);
     await runFFmpeg([
       "-i", inPath,
       "-t", String(durationSec),
-      "-vf", "tpad=stop_mode=clone:stop_duration=2.0,scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,unsharp=3:3:0.6:3:3:0.0,fps=30",
+      "-vf", `tpad=stop_mode=clone:stop_duration=2.0,scale=${spec.width}:${spec.height}:force_original_aspect_ratio=increase,crop=${spec.width}:${spec.height},unsharp=3:3:0.6:3:3:0.0,fps=${spec.fps}`,
       "-c:v", "libx264",
-      "-preset", "veryfast",
-      "-crf", "18",
+      "-preset", isLowMemoryMode() ? "ultrafast" : "veryfast",
+      "-crf", isLowMemoryMode() ? "21" : "18",
+      "-threads", getFFmpegThreads(),
+      ...getX264MemoryArgs(),
       "-pix_fmt", "yuv420p",
       "-c:a", "aac",
       "-b:a", "192k",
@@ -255,31 +327,33 @@ export async function createSingleImageMotionClip(
     await fs.writeFile(imgPath, imageBuffer);
     const outPath = path.join(tempDir, "motion.mp4");
 
-    const fps = 30;
+    const spec = getVideoOutputSpec();
+    const fps = spec.fps;
     const totalFrames = Math.round(durationSec * fps);
 
     let zoompanExpr = "";
     if (role === "OPENING_HOOK") {
       // Slow forward glide
-      zoompanExpr = `zoompan=z='min(zoom+0.0012,1.15)':d=${totalFrames}:x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':s=1080x1920:fps=${fps}`;
+      zoompanExpr = `zoompan=z='min(zoom+0.0012,1.15)':d=${totalFrames}:x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':s=${spec.width}x${spec.height}:fps=${fps}`;
     } else if (role === "CLIMAX_PANORAMA") {
       // Very subtle pull-back (≤5% scale)
-      zoompanExpr = `zoompan=z='max(1.08-0.001*on,1.0)':d=${totalFrames}:x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':s=1080x1920:fps=${fps}`;
+      zoompanExpr = `zoompan=z='max(1.08-0.001*on,1.0)':d=${totalFrames}:x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':s=${spec.width}x${spec.height}:fps=${fps}`;
     } else {
       // Slow orbital arc / locked-off
-      zoompanExpr = `zoompan=z='1.04':d=${totalFrames}:x='iw/2-(iw/zoom/2)+10*sin(on*0.05)':y='ih/2-(ih/zoom/2)':s=1080x1920:fps=${fps}`;
+      zoompanExpr = `zoompan=z='1.04':d=${totalFrames}:x='iw/2-(iw/zoom/2)+10*sin(on*0.05)':y='ih/2-(ih/zoom/2)':s=${spec.width}x${spec.height}:fps=${fps}`;
     }
 
     // Không dùng -loop 1 trước zoompan vì zoompan=d=totalFrames tự sinh đủ số frame từ 1 bức ảnh tĩnh duy nhất (nhanh gấp 6 lần)
     await runFFmpeg([
       "-i", imgPath,
-      "-vf", `scale=1440:2560:force_original_aspect_ratio=increase,crop=1440:2560,${zoompanExpr},unsharp=3:3:0.5:3:3:0.0`,
+      "-vf", `scale=${spec.preWidth}:${spec.preHeight}:force_original_aspect_ratio=increase,crop=${spec.preWidth}:${spec.preHeight},${zoompanExpr},unsharp=3:3:0.5:3:3:0.0`,
       "-t", String(durationSec),
       "-pix_fmt", "yuv420p",
       "-c:v", "libx264",
       "-preset", "ultrafast",
-      "-crf", "17",
+      "-crf", isLowMemoryMode() ? "21" : "17",
       "-threads", getFFmpegThreads(),
+      ...getX264MemoryArgs(),
       "-y", outPath,
     ]);
 
@@ -308,14 +382,22 @@ export async function generateVoiceoverAudio(
       lang: "vi-VN",
       outputFormat: "audio-48khz-192kbitrate-mono-mp3",
     });
-    await ttsHigh.ttsPromise(cleanText, outputPath);
+    await withPromiseTimeout(
+      ttsHigh.ttsPromise(cleanText, outputPath),
+      20_000,
+      "Edge-TTS"
+    );
   } catch {
     const ttsFallback = new EdgeTTS({
       voice,
       lang: "vi-VN",
       outputFormat: "audio-24khz-48kbitrate-mono-mp3",
     });
-    await ttsFallback.ttsPromise(cleanText, outputPath);
+    await withPromiseTimeout(
+      ttsFallback.ttsPromise(cleanText, outputPath),
+      20_000,
+      "Edge-TTS Fallback"
+    );
   }
 }
 
@@ -329,23 +411,27 @@ async function createKenBurnsClip(
   durationSec = 3.0,
   motionType: "ZOOM_IN" | "ZOOM_OUT" | "PAN_LEFT" | "PAN_RIGHT" = "ZOOM_IN"
 ): Promise<void> {
-  const fps = 30;
+  const spec = getVideoOutputSpec();
+  const fps = spec.fps;
   const totalFrames = Math.round(durationSec * fps);
+  const panWidth = Math.round(spec.preWidth * 1.15);
+  const panHalfH = Math.round(spec.preHeight / 2);
+  const panShift = Math.max(80, panWidth - spec.preWidth);
 
   let vfFilter = "";
   switch (motionType) {
     case "ZOOM_OUT":
-      vfFilter = `scale=1440:2560:force_original_aspect_ratio=increase,crop=1440:2560,zoompan=z='if(lte(zoom,1.0),1.22,max(1.22-0.0012*on,1.0))':d=${totalFrames}:x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':s=1080x1920:fps=${fps}`;
+      vfFilter = `scale=${spec.preWidth}:${spec.preHeight}:force_original_aspect_ratio=increase,crop=${spec.preWidth}:${spec.preHeight},zoompan=z='if(lte(zoom,1.0),1.22,max(1.22-0.0012*on,1.0))':d=${totalFrames}:x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':s=${spec.width}x${spec.height}:fps=${fps}`;
       break;
     case "PAN_LEFT":
-      vfFilter = `scale=1656:2560:force_original_aspect_ratio=increase,crop=1656:2560,zoompan=z=1.0:d=${totalFrames}:x='(1-on/${totalFrames})*(iw-1440)':y='ih/2-1280':s=1080x1920:fps=${fps}`;
+      vfFilter = `scale=${panWidth}:${spec.preHeight}:force_original_aspect_ratio=increase,crop=${panWidth}:${spec.preHeight},zoompan=z=1.0:d=${totalFrames}:x='(1-on/${totalFrames})*${panShift}':y='ih/2-${panHalfH}':s=${spec.width}x${spec.height}:fps=${fps}`;
       break;
     case "PAN_RIGHT":
-      vfFilter = `scale=1656:2560:force_original_aspect_ratio=increase,crop=1656:2560,zoompan=z=1.0:d=${totalFrames}:x='(on/${totalFrames})*(iw-1440)':y='ih/2-1280':s=1080x1920:fps=${fps}`;
+      vfFilter = `scale=${panWidth}:${spec.preHeight}:force_original_aspect_ratio=increase,crop=${panWidth}:${spec.preHeight},zoompan=z=1.0:d=${totalFrames}:x='(on/${totalFrames})*${panShift}':y='ih/2-${panHalfH}':s=${spec.width}x${spec.height}:fps=${fps}`;
       break;
     case "ZOOM_IN":
     default:
-      vfFilter = `scale=1440:2560:force_original_aspect_ratio=increase,crop=1440:2560,zoompan=z='min(zoom+0.0012,1.22)':d=${totalFrames}:x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':s=1080x1920:fps=${fps}`;
+      vfFilter = `scale=${spec.preWidth}:${spec.preHeight}:force_original_aspect_ratio=increase,crop=${spec.preWidth}:${spec.preHeight},zoompan=z='min(zoom+0.0012,1.22)':d=${totalFrames}:x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':s=${spec.width}x${spec.height}:fps=${fps}`;
       break;
   }
 
@@ -355,9 +441,10 @@ async function createKenBurnsClip(
     "-t", String(durationSec),
     "-pix_fmt", "yuv420p",
     "-c:v", "libx264",
-    "-preset", "veryfast",
-    "-crf", "18",
+    "-preset", isLowMemoryMode() ? "ultrafast" : "veryfast",
+    "-crf", isLowMemoryMode() ? "21" : "18",
     "-threads", getFFmpegThreads(),
+    ...getX264MemoryArgs(),
     "-y", outputPath,
   ];
 
@@ -591,6 +678,9 @@ export function buildSafeZoneDynamicSubtitleFilters(
   fontPath: string
 ): string[] {
   const chunks = buildDynamicSubtitleChunks(voiceoverScript, totalDurationSec, 0, 4);
+  const lowMem = isLowMemoryMode();
+  const fontSize = lowMem ? 27 : 40;
+  const boxBorder = lowMem ? 10 : 14;
   const textShadowStyle =
     "borderw=2:bordercolor=black@0.88:shadowx=2:shadowy=2:shadowcolor=black@0.75";
 
@@ -603,7 +693,7 @@ export function buildSafeZoneDynamicSubtitleFilters(
     const boxColor = isHookChunk ? "0x0B132B@0.86" : "black@0.72";
     const alphaExpr = buildAlphaFadeExpr(chunk.startSec, chunk.endSec, 0.18);
     // TikTok/Reels Safe Zone: x căn giữa vùng trái-giữa, y = h*0.68 (trên vùng caption đáy 25% và dưới đỉnh 15%)
-    return `drawtext=fontfile='${fontPath}':text='${cleanText}':fontcolor=${fontColor}:fontsize=40:${textShadowStyle}:box=1:boxcolor=${boxColor}:boxborderw=14:${alphaExpr}:x=(w-text_w)/2:y=h*0.68:enable='between(t,${chunk.startSec},${chunk.endSec})':expansion=none`;
+    return `drawtext=fontfile='${fontPath}':text='${cleanText}':fontcolor=${fontColor}:fontsize=${fontSize}:${textShadowStyle}:box=1:boxcolor=${boxColor}:boxborderw=${boxBorder}:${alphaExpr}:x=(w-text_w)/2:y=h*0.68:enable='between(t,${chunk.startSec},${chunk.endSec})':expansion=none`;
   });
 }
 
@@ -797,6 +887,7 @@ export async function mergeClipsWithCrossfade(
   }
 
   const canUseXfade =
+    !isLowMemoryMode() &&
     normalizedClipPaths.length <= 10 &&
     durations.every((d) => d >= transitionDurationSec * 2.4);
 
@@ -835,6 +926,7 @@ export async function mergeClipsWithCrossfade(
         "17",
         "-threads",
         getFFmpegThreads(),
+        ...getX264MemoryArgs(),
         "-pix_fmt",
         "yuv420p",
         "-y",
@@ -853,13 +945,37 @@ export async function mergeClipsWithCrossfade(
     }
   }
 
-  // Fallback chuẩn bằng concat demuxer chất lượng cao (-crf 18)
+  // Fallback chuẩn bằng concat demuxer: ưu tiên -c copy (0 re-encode, tốn ít RAM) rồi mới re-encode nếu luồng khác chuẩn
   const concatListPath = path.join(tempDir, "concat_list.txt");
   const concatContent = normalizedClipPaths
     .map((p) => `file '${p.replace(/\\/g, "/")}'`)
     .join("\n");
   await fs.writeFile(concatListPath, concatContent);
 
+  try {
+    await runFFmpeg([
+      "-f",
+      "concat",
+      "-safe",
+      "0",
+      "-i",
+      concatListPath,
+      "-c",
+      "copy",
+      "-y",
+      outputPath,
+    ]);
+    if (existsSync(outputPath)) {
+      return;
+    }
+  } catch (copyErr: any) {
+    console.warn(
+      "[FFmpeg Compositor] Concat stream copy fallback to re-encode:",
+      copyErr?.message
+    );
+  }
+
+  const lowMem = isLowMemoryMode();
   await runFFmpeg([
     "-f",
     "concat",
@@ -870,9 +986,12 @@ export async function mergeClipsWithCrossfade(
     "-c:v",
     "libx264",
     "-preset",
-    "veryfast",
+    lowMem ? "ultrafast" : "veryfast",
     "-crf",
-    "18",
+    lowMem ? "22" : "18",
+    "-threads",
+    getFFmpegThreads(),
+    ...getX264MemoryArgs(),
     "-pix_fmt",
     "yuv420p",
     "-y",
@@ -1094,9 +1213,10 @@ export async function createBlurredTourInfoClip(params: {
     }
 
     const fontPath = getSystemFontPath(true);
+    const spec = getVideoOutputSpec();
     // Giới hạn thời lượng End-Card chuẩn 2.0s để tối ưu tỷ lệ xem hết video (completion rate)
     const duration = Math.min(2.5, Math.max(2.0, Number((params.durationSec || 2.0).toFixed(1))));
-    const totalFrames = Math.round(duration * 30);
+    const totalFrames = Math.round(duration * spec.fps);
     const outPath = path.join(tempDir, "endcard.mp4");
 
     const titleFontSize = isMultiLineTitle ? 28 : (rawTitle.length > 25 ? 32 : 36);
@@ -1106,12 +1226,13 @@ export async function createBlurredTourInfoClip(params: {
     const cta2Length = rawCta2.length;
     const cta2FontSize = cta2Length > 35 ? 20 : 24;
 
-    // Đặt boxblur=18:3 TRƯỚC zoompan để chỉ làm mờ 1 ảnh tĩnh duy nhất thay vì làm mờ 60 frames (tăng tốc gấp 15 lần)
+    // Vẽ nền mờ và toàn bộ các khối drawbox/drawtext LÊN 1 FRAME DUY NHẤT (1080x1920),
+    // sau đó mới đặt zoompan ở cuối để xuất ra ${spec.width}x${spec.height} (tiết kiệm >85% CPU & RAM)
     const vf = [
-      "scale=1280:2276:force_original_aspect_ratio=increase",
-      "crop=1280:2276",
-      "boxblur=18:3",
-      `zoompan=z='min(zoom+0.0012,1.06)':d=${totalFrames}:x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':s=1080x1920:fps=30`,
+      "scale=540:960:force_original_aspect_ratio=increase",
+      "crop=540:960",
+      "boxblur=10:2",
+      "scale=1080:1920",
       // 1. Khung card trung tâm với độ mờ sang trọng
       "drawbox=x=70:y=200:w=940:h=1520:color=0x0B132B@0.92:t=fill",
       "drawbox=x=70:y=200:w=940:h=1520:color=0x38BDF8@0.85:t=4",
@@ -1138,6 +1259,7 @@ export async function createBlurredTourInfoClip(params: {
       "drawbox=x=120:y=1320:w=840:h=160:color=0x34D399:t=2",
       `drawtext=fontfile='${fontPath}':textfile=cta1.txt:fontcolor=white:fontsize=30:x=(w-text_w)/2:y=1355:expansion=none`,
       `drawtext=fontfile='${fontPath}':textfile=cta2.txt:fontcolor=0xDCFCE7:fontsize=${cta2FontSize}:x=(w-text_w)/2:y=1410:expansion=none`,
+      `zoompan=z='min(zoom+0.0008,1.04)':d=${totalFrames}:x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':s=${spec.width}x${spec.height}:fps=${spec.fps}`,
     ].join(",");
 
     const ffmpegArgs = ["-i", "card_bg.jpg"];
@@ -1158,9 +1280,10 @@ export async function createBlurredTourInfoClip(params: {
       "-preset",
       "ultrafast",
       "-crf",
-      "17",
+      isLowMemoryMode() ? "21" : "17",
       "-threads",
       getFFmpegThreads(),
+      ...getX264MemoryArgs(),
       "-pix_fmt",
       "yuv420p"
     );
@@ -1188,14 +1311,33 @@ export async function createBlurredTourInfoClip(params: {
         stdio: ["ignore", "pipe", "pipe"],
       });
       let errStr = "";
+      let settled = false;
+      const timeoutMs = 90_000;
+      const timer = setTimeout(() => {
+        if (settled) return;
+        settled = true;
+        try {
+          proc.kill("SIGKILL");
+        } catch {}
+        reject(new Error(`Tạo End-Card quá thời gian xử lý (${Math.round(timeoutMs / 1000)}s): ${errStr.slice(-300)}`));
+      }, timeoutMs);
+      timer.unref?.();
       proc.stderr.on("data", (d) => {
         errStr += d.toString();
       });
       proc.on("close", (code) => {
+        clearTimeout(timer);
+        if (settled) return;
+        settled = true;
         if (code === 0) resolve();
         else reject(new Error(`Tạo End-Card thất bại (${code}): ${errStr.slice(-400)}`));
       });
-      proc.on("error", reject);
+      proc.on("error", (err) => {
+        clearTimeout(timer);
+        if (settled) return;
+        settled = true;
+        reject(err);
+      });
     });
 
     return await fs.readFile(outPath);
@@ -1279,6 +1421,12 @@ export async function composeChainedOmniVideo(
     let hasAnyNativeAudio = false;
     const wantNativeAudio = input.useMuseAudio === true;
 
+    const spec = getVideoOutputSpec();
+    const lowMem = isLowMemoryMode();
+    const scaleFont = (px: number) => (lowMem ? Math.max(18, Math.round(px * 0.67)) : px);
+    const scaleBorder = (px: number) => (lowMem ? Math.max(6, Math.round(px * 0.67)) : px);
+    const scaleOffset = (px: number) => (lowMem ? Math.round(px * 0.67) : px);
+
     for (let i = 0; i < clipBuffers.length; i++) {
       const rawPath = path.join(tempDir, `raw_seg_${i}.mp4`);
       await fs.writeFile(rawPath, clipBuffers[i]);
@@ -1296,15 +1444,16 @@ export async function composeChainedOmniVideo(
           "-i",
           rawPath,
           "-vf",
-          "scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,unsharp=3:3:0.55:3:3:0.0,fps=30",
+          `scale=${spec.width}:${spec.height}:force_original_aspect_ratio=increase,crop=${spec.width}:${spec.height},unsharp=3:3:0.55:3:3:0.0,fps=${spec.fps}`,
           "-c:v",
           "libx264",
           "-preset",
-          "veryfast",
+          lowMem ? "ultrafast" : "veryfast",
           "-crf",
-          "18",
+          lowMem ? "22" : "18",
           "-threads",
           getFFmpegThreads(),
+          ...getX264MemoryArgs(),
           "-pix_fmt",
           "yuv420p",
           "-c:a",
@@ -1327,15 +1476,16 @@ export async function composeChainedOmniVideo(
           "-i",
           "anullsrc=r=48000:cl=stereo",
           "-vf",
-          "scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,unsharp=3:3:0.55:3:3:0.0,fps=30",
+          `scale=${spec.width}:${spec.height}:force_original_aspect_ratio=increase,crop=${spec.width}:${spec.height},unsharp=3:3:0.55:3:3:0.0,fps=${spec.fps}`,
           "-c:v",
           "libx264",
           "-preset",
-          "veryfast",
+          lowMem ? "ultrafast" : "veryfast",
           "-crf",
-          "18",
+          lowMem ? "22" : "18",
           "-threads",
           getFFmpegThreads(),
+          ...getX264MemoryArgs(),
           "-pix_fmt",
           "yuv420p",
           "-c:a",
@@ -1375,9 +1525,12 @@ export async function composeChainedOmniVideo(
         "-c:v",
         "libx264",
         "-preset",
-        "veryfast",
+        lowMem ? "ultrafast" : "veryfast",
         "-crf",
-        "18",
+        lowMem ? "22" : "18",
+        "-threads",
+        getFFmpegThreads(),
+        ...getX264MemoryArgs(),
         "-pix_fmt",
         "yuv420p",
         "-c:a",
@@ -1409,7 +1562,7 @@ export async function composeChainedOmniVideo(
         const cleanAct1 = sanitizeForDrawtext(act1Raw).replace(/'/g, "").replace(/:/g, "\\:");
         const alpha1 = buildAlphaFadeExpr(0, 2.5, 0.25);
         drawtextFilters.push(
-          `drawtext=fontfile='${fontPath}':text='${cleanAct1}':fontcolor=0xFFD700:fontsize=40:line_spacing=8:${textShadowStyle}:box=1:boxcolor=black@0.68:boxborderw=12:${alpha1}:x=(w-text_w)/2:y=(h-text_h)/2:enable='between(t,0,2.5)':expansion=none`
+          `drawtext=fontfile='${fontPath}':text='${cleanAct1}':fontcolor=0xFFD700:fontsize=${scaleFont(40)}:line_spacing=8:${textShadowStyle}:box=1:boxcolor=black@0.68:boxborderw=${scaleBorder(12)}:${alpha1}:x=(w-text_w)/2:y=(h-text_h)/2:enable='between(t,0,2.5)':expansion=none`
         );
       }
 
@@ -1419,7 +1572,7 @@ export async function composeChainedOmniVideo(
         const cleanAct2 = sanitizeForDrawtext(act2Raw).replace(/'/g, "").replace(/:/g, "\\:");
         const alpha2 = buildAlphaFadeExpr(2.5, 5.0, 0.25);
         drawtextFilters.push(
-          `drawtext=fontfile='${fontPath}':text='${cleanAct2}':fontcolor=white:fontsize=38:line_spacing=8:${textShadowStyle}:box=1:boxcolor=black@0.68:boxborderw=12:${alpha2}:x=(w-text_w)/2:y=(h-text_h)/2:enable='between(t,2.5,5.0)':expansion=none`
+          `drawtext=fontfile='${fontPath}':text='${cleanAct2}':fontcolor=white:fontsize=${scaleFont(38)}:line_spacing=8:${textShadowStyle}:box=1:boxcolor=black@0.68:boxborderw=${scaleBorder(12)}:${alpha2}:x=(w-text_w)/2:y=(h-text_h)/2:enable='between(t,2.5,5.0)':expansion=none`
         );
       }
 
@@ -1429,7 +1582,7 @@ export async function composeChainedOmniVideo(
         const cleanAct3 = sanitizeForDrawtext(act3Raw).replace(/'/g, "").replace(/:/g, "\\:");
         const alpha3 = buildAlphaFadeExpr(5.0, 7.5, 0.25);
         drawtextFilters.push(
-          `drawtext=fontfile='${fontPath}':text='${cleanAct3}':fontcolor=0xFFD700:fontsize=40:line_spacing=8:${textShadowStyle}:box=1:boxcolor=0x0B132B@0.85:boxborderw=14:${alpha3}:x=(w-text_w)/2:y=(h-text_h)/2:enable='between(t,5.0,7.5)':expansion=none`
+          `drawtext=fontfile='${fontPath}':text='${cleanAct3}':fontcolor=0xFFD700:fontsize=${scaleFont(40)}:line_spacing=8:${textShadowStyle}:box=1:boxcolor=0x0B132B@0.85:boxborderw=${scaleBorder(14)}:${alpha3}:x=(w-text_w)/2:y=(h-text_h)/2:enable='between(t,5.0,7.5)':expansion=none`
         );
       }
 
@@ -1439,7 +1592,7 @@ export async function composeChainedOmniVideo(
         const cleanAct4 = sanitizeForDrawtext(act4Raw).replace(/'/g, "").replace(/:/g, "\\:");
         const alpha4 = buildAlphaFadeExpr(7.5, 10.0, 0.25);
         drawtextFilters.push(
-          `drawtext=fontfile='${fontPath}':text='${cleanAct4}':fontcolor=0x34D399:fontsize=38:line_spacing=8:${textShadowStyle}:box=1:boxcolor=0x064E3B@0.85:boxborderw=14:${alpha4}:x=(w-text_w)/2:y=(h-text_h)/2:enable='between(t,7.5,10.0)':expansion=none`
+          `drawtext=fontfile='${fontPath}':text='${cleanAct4}':fontcolor=0x34D399:fontsize=${scaleFont(38)}:line_spacing=8:${textShadowStyle}:box=1:boxcolor=0x064E3B@0.85:boxborderw=${scaleBorder(14)}:${alpha4}:x=(w-text_w)/2:y=(h-text_h)/2:enable='between(t,7.5,10.0)':expansion=none`
         );
       }
     } else if (targetDuration >= 25) {
@@ -1458,14 +1611,14 @@ export async function composeChainedOmniVideo(
         const cleanHook = sanitizeForDrawtext(input.textOverlay.hookText).replace(/'/g, "").replace(/:/g, "\\:");
         const alphaHook = buildAlphaFadeExpr(0, 3, 0.3);
         drawtextFilters.push(
-          `drawtext=fontfile='${fontPath}':text='${cleanHook}':fontcolor=0xFFD700:fontsize=44:${textShadowStyle}:box=1:boxcolor=black@0.68:boxborderw=10:${alphaHook}:x=(w-text_w)/2:y=(h-text_h)/2-100:enable='between(t,0,3)':expansion=none`
+          `drawtext=fontfile='${fontPath}':text='${cleanHook}':fontcolor=0xFFD700:fontsize=${scaleFont(44)}:${textShadowStyle}:box=1:boxcolor=black@0.68:boxborderw=${scaleBorder(10)}:${alphaHook}:x=(w-text_w)/2:y=(h-text_h)/2-${scaleOffset(100)}:enable='between(t,0,3)':expansion=none`
         );
       }
       if (input.textOverlay.tipText) {
         const cleanTip = sanitizeForDrawtext(input.textOverlay.tipText).replace(/'/g, "").replace(/:/g, "\\:");
         const alphaTip = buildAlphaFadeExpr(3, 7, 0.3);
         drawtextFilters.push(
-          `drawtext=fontfile='${fontPath}':text='${cleanTip}':fontcolor=0x34D399:fontsize=36:${textShadowStyle}:box=1:boxcolor=black@0.68:boxborderw=10:${alphaTip}:x=(w-text_w)/2:y=h-280:enable='between(t,3,7)':expansion=none`
+          `drawtext=fontfile='${fontPath}':text='${cleanTip}':fontcolor=0x34D399:fontsize=${scaleFont(36)}:${textShadowStyle}:box=1:boxcolor=black@0.68:boxborderw=${scaleBorder(10)}:${alphaTip}:x=(w-text_w)/2:y=h-${scaleOffset(280)}:enable='between(t,3,7)':expansion=none`
         );
       }
       if (!hasEndCard) {
@@ -1473,14 +1626,14 @@ export async function composeChainedOmniVideo(
           const cleanPrice = sanitizeForDrawtext(input.textOverlay.priceBadgeText).replace(/'/g, "").replace(/:/g, "\\:");
           const alphaPrice = buildAlphaFadeExpr(11, 15, 0.3);
           drawtextFilters.push(
-            `drawtext=fontfile='${fontPath}':text='${cleanPrice}':fontcolor=white:fontsize=32:${textShadowStyle}:box=1:boxcolor=black@0.68:boxborderw=12:${alphaPrice}:x=(w-text_w)/2:y=120:enable='between(t,11,15)':expansion=none`
+            `drawtext=fontfile='${fontPath}':text='${cleanPrice}':fontcolor=white:fontsize=${scaleFont(32)}:${textShadowStyle}:box=1:boxcolor=black@0.68:boxborderw=${scaleBorder(12)}:${alphaPrice}:x=(w-text_w)/2:y=${scaleOffset(120)}:enable='between(t,11,15)':expansion=none`
           );
         }
         if (input.textOverlay.ctaText) {
           const cleanCta = sanitizeForDrawtext(input.textOverlay.ctaText).replace(/'/g, "").replace(/:/g, "\\:");
           const alphaCta = buildAlphaFadeExpr(15, finalTotalDuration, 0.3);
           drawtextFilters.push(
-            `drawtext=fontfile='${fontPath}':text='${cleanCta}':fontcolor=0x00FFCC:fontsize=32:${textShadowStyle}:box=1:boxcolor=black@0.68:boxborderw=10:${alphaCta}:x=(w-text_w)/2:y=h-180:enable='gte(t,15)':expansion=none`
+            `drawtext=fontfile='${fontPath}':text='${cleanCta}':fontcolor=0x00FFCC:fontsize=${scaleFont(32)}:${textShadowStyle}:box=1:boxcolor=black@0.68:boxborderw=${scaleBorder(10)}:${alphaCta}:x=(w-text_w)/2:y=h-${scaleOffset(180)}:enable='gte(t,15)':expansion=none`
           );
         }
       }
@@ -1490,8 +1643,12 @@ export async function composeChainedOmniVideo(
     const warmGoldenFilter = "tpad=stop_mode=clone:stop_duration=2.5,eq=contrast=1.05:brightness=0.01:saturation=1.10,colorbalance=rs=0.05:gs=0.02:bs=-0.04:rm=0.05:gm=0.02:bm=-0.04";
     const filterParts = [warmGoldenFilter, ...drawtextFilters];
     const vfFilters = filterParts.join(",");
+    const finalPreset = lowMem ? "ultrafast" : "superfast";
+    const finalCrf = lowMem ? "24" : "22";
+    const finalMaxrate = lowMem ? "2000k" : "3200k";
+    const finalBufsize = lowMem ? "4000k" : "6400k";
 
-    // 4.6. Ghép visual + audio chất lượng cao (-crf 18, -preset fast, -profile:v high, AAC 192kbps + Ambient Travel BGM + Auto-Tempo)
+    // 4.6. Ghép visual + audio chất lượng cao
     if (useNativeAudio) {
       console.log("[FFmpeg Compositor] Giữ nguyên âm thanh giọng đọc & hiệu ứng từ Muse AI...");
       await runFFmpeg([
@@ -1508,15 +1665,16 @@ export async function composeChainedOmniVideo(
         "-c:v",
         "libx264",
         "-preset",
-        "superfast",
+        finalPreset,
         "-crf",
-        "22",
+        finalCrf,
         "-maxrate",
-        "3200k",
+        finalMaxrate,
         "-bufsize",
-        "6400k",
+        finalBufsize,
         "-threads",
         getFFmpegThreads(),
+        ...getX264MemoryArgs(),
         "-profile:v",
         "high",
         "-level",
@@ -1565,15 +1723,16 @@ export async function composeChainedOmniVideo(
         "-c:v",
         "libx264",
         "-preset",
-        "superfast",
+        finalPreset,
         "-crf",
-        "22",
+        finalCrf,
         "-maxrate",
-        "3200k",
+        finalMaxrate,
         "-bufsize",
-        "6400k",
+        finalBufsize,
         "-threads",
         getFFmpegThreads(),
+        ...getX264MemoryArgs(),
         "-profile:v",
         "high",
         "-level",
@@ -1608,15 +1767,16 @@ export async function composeChainedOmniVideo(
         "-c:v",
         "libx264",
         "-preset",
-        "superfast",
+        finalPreset,
         "-crf",
-        "22",
+        finalCrf,
         "-maxrate",
-        "3200k",
+        finalMaxrate,
         "-bufsize",
-        "6400k",
+        finalBufsize,
         "-threads",
         getFFmpegThreads(),
+        ...getX264MemoryArgs(),
         "-profile:v",
         "high",
         "-level",

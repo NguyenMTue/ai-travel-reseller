@@ -8,7 +8,12 @@ import {
   generateMuseVideoClip,
   isMuseFatalOrGatewayError,
 } from "../src/lib/ai/muse-video.ts";
-import { getFFmpegThreads } from "../src/lib/video-engine/ffmpeg-compositor.ts";
+import {
+  composeChainedOmniVideo,
+  createSingleImageMotionClip,
+  getFFmpegThreads,
+  isLowMemoryMode,
+} from "../src/lib/video-engine/ffmpeg-compositor.ts";
 import { createAsyncVideoGenerationJob } from "../src/lib/merchant/video-generate-async.ts";
 import { videoGenerateRequestSchema } from "../src/lib/merchant/video-generate-schema.ts";
 
@@ -244,10 +249,110 @@ test("createAsyncVideoGenerationJob allows >= 4 assets for 35s videos (matching 
   assert.equal(threeAssetsResult.success, false);
 });
 
-test("getFFmpegThreads defaults to 2 in production", async () => {
-  await withEnv({ NODE_ENV: "production", FFMPEG_THREADS: undefined }, () => {
-    assert.equal(getFFmpegThreads(), "2");
+test("isLowMemoryMode and getFFmpegThreads respond to FFMPEG_LOW_MEMORY and RENDER env flags", async () => {
+  await withEnv(
+    {
+      FFMPEG_LOW_MEMORY: "true",
+      FFMPEG_THREADS: undefined,
+      NODE_ENV: "production",
+    },
+    () => {
+      assert.equal(isLowMemoryMode(), true);
+      assert.equal(getFFmpegThreads(), "1");
+    },
+  );
+
+  await withEnv(
+    {
+      FFMPEG_LOW_MEMORY: undefined,
+      RENDER: "true",
+      FFMPEG_THREADS: undefined,
+    },
+    () => {
+      assert.equal(isLowMemoryMode(), true);
+      assert.equal(getFFmpegThreads(), "1");
+    },
+  );
+
+  await withEnv(
+    {
+      FFMPEG_LOW_MEMORY: "false",
+      RENDER: undefined,
+      RENDER_SERVICE_ID: undefined,
+      NODE_ENV: "production",
+      FFMPEG_THREADS: undefined,
+    },
+    () => {
+      assert.equal(isLowMemoryMode(), false);
+      assert.equal(getFFmpegThreads(), "2");
+    },
+  );
+});
+
+test("Real FFmpeg execution succeeds end-to-end under FFMPEG_LOW_MEMORY=true with concat copy and End-Card", async () => {
+  const dummyJpeg = Buffer.from([
+    0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01,
+    0x01, 0x01, 0x00, 0x48, 0x00, 0x48, 0x00, 0x00, 0xff, 0xdb, 0x00, 0x43,
+    0x00, 0x08, 0x06, 0x06, 0x07, 0x06, 0x05, 0x08, 0x07, 0x07, 0x07, 0x09,
+    0x09, 0x08, 0x0a, 0x0c, 0x14, 0x0d, 0x0c, 0x0b, 0x0b, 0x0c, 0x19, 0x12,
+    0x13, 0x0f, 0x14, 0x1d, 0x1a, 0x1f, 0x1e, 0x1d, 0x1a, 0x1c, 0x1c, 0x20,
+    0x24, 0x2e, 0x27, 0x20, 0x22, 0x2c, 0x23, 0x1c, 0x1c, 0x28, 0x37, 0x29,
+    0x2c, 0x30, 0x31, 0x34, 0x34, 0x34, 0x1f, 0x27, 0x39, 0x3d, 0x38, 0x32,
+    0x3c, 0x2e, 0x33, 0x34, 0x32, 0xff, 0xc0, 0x00, 0x0b, 0x08, 0x00, 0x01,
+    0x00, 0x01, 0x01, 0x01, 0x11, 0x00, 0xff, 0xc4, 0x00, 0x1f, 0x00, 0x00,
+    0x01, 0x05, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08,
+    0x09, 0x0a, 0x0b, 0xff, 0xda, 0x00, 0x08, 0x01, 0x01, 0x00, 0x00, 0x3f,
+    0x00, 0xbf, 0x00, 0xff, 0xd9,
+  ]);
+
+  await withEnv({ FFMPEG_LOW_MEMORY: "true", FFMPEG_THREADS: "1" }, async () => {
+    const clip1 = await createSingleImageMotionClip(dummyJpeg, 2.5, "OPENING_HOOK");
+    const clip2 = await createSingleImageMotionClip(dummyJpeg, 2.5, "CLIMAX_PANORAMA");
+    assert.ok(clip1.length > 1000);
+    assert.ok(clip2.length > 1000);
+
+    const finalMp4 = await composeChainedOmniVideo({
+      segmentVideoBuffers: [clip1, clip2],
+      voiceoverScript: "Trải nghiệm Bà Nà Hills buổi sáng sớm cực kỳ vắng khách.",
+      targetDurationSec: 18,
+      textOverlay: {
+        hookText: "Bà Nà Hills sáng sớm",
+        tipText: "Đi trước 8h30 ít đông",
+        priceBadgeText: "950.000đ",
+        ctaText: "Comment BANA đặt vé",
+      },
+      closingImageBuffer: dummyJpeg,
+      tourEndCardInfo: {
+        productName: "Vé Cáp Treo Sun World Bà Nà Hills",
+        location: "Đà Nẵng",
+        salePrice: 950_000,
+        originalPrice: 1_050_000,
+        highlights: ["Cáp treo khứ hồi", "Check-in Cầu Vàng"],
+        ctaText: "Comment BANA nhận ưu đãi",
+        ctaKeyword: "BANA",
+        merchantName: "Sun World",
+      },
+      useMuseAudio: false,
+    });
+
+    assert.ok(finalMp4 instanceof Buffer);
+    assert.ok(finalMp4.length > 5000, `Expected valid MP4 (>5KB), got ${finalMp4.length}`);
   });
+});
+
+test("Dockerfile upgrades to Node 22 with capped heap and render.yaml enables low-memory FFmpeg", () => {
+  const dockerfile = readFileSync(resolve(ROOT, "Dockerfile"), "utf8");
+  assert.doesNotMatch(dockerfile, /node:20-slim/);
+  assert.match(dockerfile, /FROM node:22-slim AS deps/);
+  assert.match(dockerfile, /FROM node:22-slim AS builder/);
+  assert.match(dockerfile, /FROM node:22-slim AS runner/);
+  assert.match(dockerfile, /NODE_OPTIONS=--max-old-space-size=256/);
+
+  const renderYaml = readFileSync(resolve(ROOT, "render.yaml"), "utf8");
+  assert.match(renderYaml, /FFMPEG_LOW_MEMORY[\s\S]*value:\s*"true"/);
+  assert.match(renderYaml, /FFMPEG_THREADS[\s\S]*value:\s*"1"/);
+  assert.match(renderYaml, /FFMPEG_BATCH_SIZE[\s\S]*value:\s*"1"/);
 });
 
 test("Source contracts: modal uses async 202 polling + safeReadJson; service & worker pre-check Muse2API health", () => {
@@ -268,7 +373,10 @@ test("Source contracts: modal uses async 202 polling + safeReadJson; service & w
   );
   assert.match(serviceSource, /checkMuse2ApiHealth\(\)/);
   assert.match(serviceSource, /isMuseFatalOrGatewayError/);
-  assert.match(serviceSource, /process\.env\.NODE_ENV === "production"\s*\?\s*1\s*:\s*2/);
+  assert.match(
+    serviceSource,
+    /isLowMemoryMode\(\)\s*\|\|\s*process\.env\.NODE_ENV === "production"\s*\?\s*1\s*:\s*2/,
+  );
 
   const workerSource = readFileSync(
     resolve(ROOT, "src/lib/video-engine/auto-pipeline-worker.ts"),
