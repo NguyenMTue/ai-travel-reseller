@@ -25,6 +25,7 @@
     "test:be1:w5": "node --env-file=.env.local --experimental-strip-types --test tests/be1-w5-production-verification.test.ts",
     "test:be1:w6": "node --env-file=.env.local --experimental-strip-types --test tests/be1-w6-priority-tasks.test.ts tests/be1-w6-tiktok-gamification.test.ts",
     "test:tiktok:prod": "node --experimental-strip-types --test tests/tiktok-tikwm-production.test.ts",
+    "test:telegram-autopost": "node --experimental-strip-types --test tests/telegram-autopost.test.ts",
     "test:be1:sprint": "node --env-file=.env.local --experimental-strip-types --test tests/be1-final-sprint.test.ts",
     "test:be2:sprint": "node --env-file=.env.local --experimental-strip-types --test tests/be2-final-sprint.test.ts",
     "test:merchant-products": "node --env-file=.env.local --experimental-strip-types --test tests/merchant-products.test.ts",

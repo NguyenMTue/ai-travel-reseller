@@ -46,3 +46,7 @@ services:
         sync: false
       - key: MUSE2API_KEY
         sync: false
+      - key: TELEGRAM_BOT_TOKEN
+        sync: false
+      - key: TELEGRAM_CHANNEL_ID
+        sync: false

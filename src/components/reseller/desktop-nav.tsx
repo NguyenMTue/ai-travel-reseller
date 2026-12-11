@@ -1,17 +1,19 @@
 "use client";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Film, House, Layers3, Wallet } from "lucide-react";
+import { Film, House, Layers3, Send, Wallet } from "lucide-react";
 import { Button } from "@/src/components/ui/button";
 
 export function ResellerDesktopNav({ preview, className }: { preview: boolean; className: string }) {
   const pathname = usePathname();
   const wallet = preview ? "/preview/reseller/wallet" : "/reseller/wallet";
   const library = preview ? "/preview/reseller/library" : "/reseller/library";
+  const telegram = "/reseller/telegram";
   const campaigns = preview ? "/preview/reseller" : "/reseller/campaigns";
   const inWallet = pathname === wallet || pathname.startsWith(`${wallet}/`);
   const inLibrary = pathname === library || pathname.startsWith(`${library}/`);
-  const inCampaigns = !inWallet && !inLibrary;
+  const inTelegram = !preview && (pathname === telegram || pathname.startsWith(`${telegram}/`));
+  const inCampaigns = !inWallet && !inLibrary && !inTelegram;
 
   return (
     <nav aria-label="Điều hướng Cộng tác viên" className={`${className} min-w-0 flex-wrap gap-2 text-xs`}>
@@ -42,6 +44,16 @@ export function ResellerDesktopNav({ preview, className }: { preview: boolean; c
           className="min-h-11"
         >
           <Wallet size={17} aria-hidden="true" />Ví hoa hồng
+        </Link>
+      </Button>
+      <Button asChild size="sm" variant={inTelegram ? "default" : "outline"}>
+        <Link
+          href={preview ? "/preview/reseller" : telegram}
+          prefetch={false}
+          aria-current={inTelegram ? "page" : undefined}
+          className="min-h-11"
+        >
+          <Send size={17} aria-hidden="true" />Lịch Telegram
         </Link>
       </Button>
       <Link
